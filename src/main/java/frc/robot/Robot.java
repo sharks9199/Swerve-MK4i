@@ -108,6 +108,9 @@ import static edu.wpi.first.units.Units.Seconds;
     /** Releases the heading controller and path target so teleop starts from a clean state. */
     @Override
     public void autonomousExit() {
+      if (m_autonomousCommand != null) {
+        m_autonomousCommand.cancel();
+      }
       m_robotContainer.aoFinalizarAutonomo();
     }
 

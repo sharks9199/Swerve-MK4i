@@ -4,6 +4,9 @@ package frc.robot.sharks.subsystems.vision;
 import edu.wpi.first.math.geometry.Pose2d;
 import edu.wpi.first.apriltag.AprilTagFieldLayout;
 import edu.wpi.first.wpilibj.DriverStation;
+import edu.wpi.first.wpilibj.Timer;
+import edu.wpi.first.wpilibj.smartdashboard.SmartDashboard;
+import java.util.function.BooleanSupplier;
 import edu.wpi.first.wpilibj2.command.SubsystemBase;
 import frc.robot.sharks.Constants;
 import frc.robot.sharks.subsystems.swerve.Drive;
@@ -29,6 +32,16 @@ public class Vision extends SubsystemBase {
   private final VisionIOInputsAutoLogged inputs = new VisionIOInputsAutoLogged();
 
   private boolean trackingGamepiece = false;
+  private BooleanSupplier relocalizationPermission = () -> false;
+  private boolean relocalizationPending = false;
+  private int relocalizationRequests = 0;
+  private String relocalizationStatus = "Idle";
+  private double relocalizationRequestedAt = 0.0;
+  private double stationarySince = Double.NaN;
+  private double lastRelocalizationTimestamp = -1.0;
+  private double lastRelocalizationReset = -1.0;
+  private boolean consensusIncludesHeading = false;
+  private final VisionRelocalizationConsensus consensus = new VisionRelocalizationConsensus();
 
   /** Timestamp of the last accepted measurement; prevents fusing the same frame twice. */
   private double ultimoTimestampAceito = -1.0;
@@ -54,129 +67,304 @@ public class Vision extends SubsystemBase {
     Logger.processInputs("Vision/Limelight", inputs);
 
     // Game Piece tracking telemetry.
+    Logger.recordOutput("Vision/PipelineAtual", inputs.pipelineAtual);
     Logger.recordOutput("Vision/Gamepiece/Tracking", trackingGamepiece);
     Logger.recordOutput("Vision/Gamepiece/HasTarget", hasTarget());
     Logger.recordOutput("Vision/Gamepiece/Tx", getTx());
 
-    // Prevents AprilTag pose fusion during Game Piece tracking
-    // or while the camera is switching back to the AprilTag pipeline.
-    if (trackingGamepiece
-        || inputs.pipelineAtual != PIPELINE_APRILTAG) {
-      Logger.recordOutput("Vision/Accepted", false);
-      Logger.recordOutput("Vision/AcceptedSource", "None");
-      return;
-    }
-
-    Logger.recordOutput("Vision/AprilTag/Visible", inputs.temAlvo);
+    Logger.recordOutput("Vision/AprilTag/Visible", inputs.pipelineAtual == PIPELINE_APRILTAG && inputs.temAlvo);
     Logger.recordOutput("Vision/AprilTag/ID", inputs.aprilTagID);
     Logger.recordOutput("Vision/MegaTag1/TagCount", inputs.quantidadeTagsMegaTag1);
     Logger.recordOutput("Vision/MegaTag2/TagCount", inputs.quantidadeTagsMegaTag2);
+    Logger.recordOutput("Vision/MegaTag1/DistanceMeters", inputs.distanciaMediaTagsMegaTag1);
     Logger.recordOutput("Vision/MegaTag2/DistanceMeters", inputs.distanciaMediaTagsMegaTag2);
+    // Keep actual NT arrays even when VisionIO rejects a frame.
+    Logger.recordOutput("Vision/MegaTag1/RawArray", inputs.rawBotposeMegaTag1);
+    Logger.recordOutput("Vision/MegaTag2/RawArray", inputs.rawBotposeMegaTag2);
+    Logger.recordOutput("Vision/MegaTag1/PublishAgeSeconds", inputs.rawPublishAgeMegaTag1);
+    Logger.recordOutput("Vision/MegaTag2/PublishAgeSeconds", inputs.rawPublishAgeMegaTag2);
+    Logger.recordOutput("Vision/MegaTag1/Ambiguity", inputs.ambiguidadeMinimaMegaTag1);
+    Logger.recordOutput("Vision/MegaTag1/RawPose", inputs.poseMegaTag1);
+    SmartDashboard.putNumber("Vision/TV", inputs.rawTv);
+    SmartDashboard.putNumber("Vision/TID", inputs.rawTid);
+    SmartDashboard.putNumber("Vision/MT1ArrayLength", inputs.rawBotposeMegaTag1.length);
+    SmartDashboard.putNumber("Vision/MT1RawTagCount", inputs.rawBotposeMegaTag1.length > 7 ? inputs.rawBotposeMegaTag1[7] : -1);
+    SmartDashboard.putString("Vision/MT1IOStatus", inputs.statusMegaTag1);
+    SmartDashboard.putString("Vision/MT2IOStatus", inputs.statusMegaTag2);
+    SmartDashboard.putBoolean("Vision/MT1FiducialsAvailable", inputs.fiduciaisMegaTag1Disponiveis);
+    SmartDashboard.putNumber("Vision/MT1Ambiguity", inputs.ambiguidadeMinimaMegaTag1);
+    SmartDashboard.putNumber("Vision/MT1X", inputs.poseMegaTag1.getX());
+    SmartDashboard.putNumber("Vision/MT1Y", inputs.poseMegaTag1.getY());
+    Logger.recordOutput("Vision/MegaTag2/RawPose", inputs.poseMegaTag2);
 
-    if (medicaoValida(
-        inputs.poseMegaTag2,
-        inputs.timestampMegaTag2,
-        inputs.quantidadeTagsMegaTag2,
-        inputs.distanciaMediaTagsMegaTag2,
-        inputs.ambiguidadeMinimaMegaTag2)) {
-      int tags = inputs.quantidadeTagsMegaTag2;
-      double sigmaXY =
-          tags >= 2
-              ? Constants.Vision.MT2_DESVIO_XY_MULTIPLAS_TAGS_METROS
-              : Constants.Vision.MT2_DESVIO_XY_TAG_UNICA_METROS;
-      drive.adicionarMedicaoVisao(
-          inputs.poseMegaTag2,
-          inputs.timestampMegaTag2,
-          sigmaXY,
-          sigmaXY,
-          Constants.Vision.MT2_DESVIO_THETA_RAD);
-      ultimoTimestampAceito = inputs.timestampMegaTag2;
-      Logger.recordOutput("Vision/Accepted", true);
-      Logger.recordOutput("Vision/AcceptedSource", "MegaTag2");
+    String mt1 = rejectionReason(inputs.poseMegaTag1, inputs.timestampMegaTag1,
+        inputs.quantidadeTagsMegaTag1, inputs.distanciaMediaTagsMegaTag1,
+        inputs.ambiguidadeMinimaMegaTag1, false);
+    String mt2 = rejectionReason(inputs.poseMegaTag2, inputs.timestampMegaTag2,
+        inputs.quantidadeTagsMegaTag2, inputs.distanciaMediaTagsMegaTag2,
+        inputs.ambiguidadeMinimaMegaTag2, true);
+    if (mt1.equals("NoPoseTags") && !inputs.statusMegaTag1.equals("NotReported"))
+      mt1 = inputs.statusMegaTag1;
+    if (mt2.equals("NoPoseTags") && !inputs.statusMegaTag2.equals("NotReported"))
+      mt2 = inputs.statusMegaTag2;
+    Logger.recordOutput("Vision/MegaTag1/RejectionReason", mt1);
+    Logger.recordOutput("Vision/MegaTag2/RejectionReason", mt2);
+
+    if (relocalizationPending) {
+      boolean accepted = processRelocalization();
+      publishRelocalization();
+      if (accepted) {
+        publishResult(true, consensusIncludesHeading ? "MegaTag1-Relocalization"
+            : "MegaTag1-TranslationReset", "None");
+        return;
+      }
+      // A pending LB request must not suspend ordinary vision fusion.
+      // Its separate status remains visible even if a normal measurement is accepted.
+    } else {
+      publishRelocalization();
+    }
+
+    if (trackingGamepiece || inputs.pipelineAtual != PIPELINE_APRILTAG) {
+      publishResult(false, "None", trackingGamepiece ? "GamepieceTracking" : "WrongPipeline");
       return;
     }
 
-    if (medicaoValida(
-        inputs.poseMegaTag1,
-        inputs.timestampMegaTag1,
-        inputs.quantidadeTagsMegaTag1,
-        inputs.distanciaMediaTagsMegaTag1,
-        inputs.ambiguidadeMinimaMegaTag1)) {
+    // Maximus-style direct fusion near tags. MT1 is independent of the old yaw,
+    // so prefer it at close range; MT2 remains available and preferred at long range.
+    boolean mt1Close = mt1.equals("None") && isDirectDistance(inputs.distanciaMediaTagsMegaTag1);
+    if (mt1Close || (!mt2.equals("None") && mt1.equals("None"))) {
       int tags = inputs.quantidadeTagsMegaTag1;
-      double sigmaXY =
-          tags >= 2
-              ? Constants.Vision.MT1_DESVIO_XY_MULTIPLAS_TAGS_METROS
-              : Constants.Vision.MT1_DESVIO_XY_TAG_UNICA_METROS;
-      double sigmaTheta =
-          tags >= 2
-              ? Constants.Vision.MT1_DESVIO_THETA_MULTIPLAS_TAGS_RAD
-              : inputs.distanciaMediaTagsMegaTag1
-                      <= Constants.Vision.DISTANCIA_MAXIMA_TAG_UNICA_HEADING_METROS
-                  ? Constants.Vision.MT1_DESVIO_THETA_TAG_UNICA_RAD
-                  : Constants.Vision.MT2_DESVIO_THETA_RAD;
-      drive.adicionarMedicaoVisao(
-          inputs.poseMegaTag1, inputs.timestampMegaTag1, sigmaXY, sigmaXY, sigmaTheta);
-      ultimoTimestampAceito = inputs.timestampMegaTag1;
-      Logger.recordOutput("Vision/Accepted", true);
-      Logger.recordOutput("Vision/AcceptedSource", "MegaTag1");
+      double distance = inputs.distanciaMediaTagsMegaTag1;
+      double sigmaXY = mt1Close
+          ? (tags >= 2 ? Constants.Vision.FUSAO_DIRETA_XY_MULTIPLAS_TAGS_M
+              : Constants.Vision.FUSAO_DIRETA_XY_TAG_UNICA_M)
+          : (tags >= 2 ? Constants.Vision.MT1_DESVIO_XY_MULTIPLAS_TAGS_METROS
+              : Constants.Vision.MT1_DESVIO_XY_TAG_UNICA_METROS);
+      // Missing/ambiguous fiducials can aid XY, but must never establish field yaw.
+      boolean headingTrusted = inputs.idsValidosMegaTag1 && (tags >= 2
+          || (distance <= Constants.Vision.DISTANCIA_MAXIMA_TAG_UNICA_HEADING_METROS
+              && knownGoodAmbiguity(inputs.ambiguidadeMinimaMegaTag1,
+                  Constants.Vision.AMBIGUIDADE_MAXIMA_TAG_UNICA_HEADING)));
+      double sigmaTheta = headingTrusted
+          ? (tags >= 2 ? Constants.Vision.MT1_DESVIO_THETA_MULTIPLAS_TAGS_RAD
+              : Constants.Vision.MT1_DESVIO_THETA_TAG_UNICA_RAD)
+          : Constants.Vision.MT2_DESVIO_THETA_RAD;
+      fuse(inputs.poseMegaTag1, inputs.timestampMegaTag1, sigmaXY, sigmaTheta,
+          mt1Close ? "MegaTag1-Direct" : "MegaTag1");
+    } else if (mt2.equals("None")) {
+      double sigmaXY = inputs.quantidadeTagsMegaTag2 >= 2
+          ? Constants.Vision.MT2_DESVIO_XY_MULTIPLAS_TAGS_METROS
+          : Constants.Vision.MT2_DESVIO_XY_TAG_UNICA_METROS;
+      fuse(inputs.poseMegaTag2, inputs.timestampMegaTag2, sigmaXY,
+          Constants.Vision.MT2_DESVIO_THETA_RAD, "MegaTag2");
     } else {
-      Logger.recordOutput("Vision/Accepted", false);
-      Logger.recordOutput("Vision/AcceptedSource", "None");
+      publishResult(false, "None", "MT2: " + mt2 + " | MT1: " + mt1);
     }
   }
 
-  /**
-   * Checks whether a vision measurement is safe to fuse into odometry.
-   *
-   * @param pose measured robot pose
-   * @param timestamp capture timestamp, in seconds
-   * @param tags number of tags used
-   * @param distancia average distance to the tags, in meters
-   * @param ambiguidade pose ambiguity of this specific measurement source
-   * @return {@code true} if the measurement should be accepted
-   */
-  private boolean medicaoValida(
-      Pose2d pose, double timestamp, int tags, double distancia, double ambiguidade) {
-    if (tags < TAGS_MINIMAS
-        || !Double.isFinite(timestamp)
-        || timestamp <= 0.0
-        || timestamp <= ultimoTimestampAceito
-        || pose == null
-        || !Double.isFinite(pose.getX())
-        || !Double.isFinite(pose.getY())
-        || pose.getX() < 0.0 || pose.getX() > fieldLayout.getFieldLength()
-        || pose.getY() < 0.0 || pose.getY() > fieldLayout.getFieldWidth()
-        || !Double.isFinite(pose.getRotation().getRadians())
-        || !Double.isFinite(ambiguidade)
-        || !Double.isFinite(distancia)
-        || distancia <= 0.0
-        || distancia > Constants.Vision.DISTANCIA_MAXIMA_VISAO_METROS) {
-      return false;
-    }
+  private void fuse(Pose2d pose, double timestamp, double sigmaXY, double sigmaTheta, String source) {
+    Pose2d before = drive.getPose();
+    drive.adicionarMedicaoVisao(pose, timestamp, sigmaXY, sigmaXY, sigmaTheta);
+    ultimoTimestampAceito = timestamp;
+    Logger.recordOutput("Vision/Fusion/PoseBefore", before);
+    Logger.recordOutput("Vision/Fusion/PoseAfter", drive.getPose());
+    Logger.recordOutput("Vision/Fusion/SigmaXY", sigmaXY);
+    Logger.recordOutput("Vision/Fusion/SigmaTheta", sigmaTheta);
+    publishResult(true, source, "None");
+  }
 
+  static boolean isDirectDistance(double distance) {
+    return Double.isFinite(distance) && distance > 0.0
+        && distance <= Constants.Vision.DISTANCIA_FUSAO_DIRETA_M;
+  }
+
+  static boolean knownGoodAmbiguity(double ambiguity, double limit) {
+    return Double.isFinite(ambiguity) && ambiguity >= 0.0 && ambiguity <= limit;
+  }
+
+  static boolean translationAmbiguityAllowed(double ambiguity) {
+    return ambiguity == -1.0 || knownGoodAmbiguity(ambiguity,
+        Constants.Vision.AMBIGUIDADE_MAXIMA_TRANSLACAO);
+  }
+
+  private void publishResult(boolean accepted, String source, String reason) {
+    Logger.recordOutput("Vision/Accepted", accepted);
+    Logger.recordOutput("Vision/AcceptedSource", source);
+    Logger.recordOutput("Vision/RejectionReason", reason);
+    SmartDashboard.putString("Vision/RejectionReason", reason);
+    SmartDashboard.putString("Vision/AcceptedSource", source);
+    SmartDashboard.putBoolean("Vision/Accepted", accepted);
+  }
+
+  private void publishRelocalization() {
+    Logger.recordOutput("Vision/Relocalization/Pending", relocalizationPending);
+    Logger.recordOutput("Vision/Relocalization/Status", relocalizationStatus);
+    Logger.recordOutput("Vision/Relocalization/Frames", consensus.count());
+    Logger.recordOutput("Vision/Relocalization/LastResetTimestamp", lastRelocalizationReset);
+    Logger.recordOutput("Vision/Relocalization/Requests", relocalizationRequests);
+    SmartDashboard.putNumber("Vision/LBRequests", relocalizationRequests);
+    SmartDashboard.putString("Vision/RelocalizationStatus", relocalizationStatus);
+    SmartDashboard.putNumber("Vision/RelocalizationFrames", consensus.count());
+    SmartDashboard.putBoolean("Vision/RelocalizationPending", relocalizationPending);
+    SmartDashboard.putBoolean("Vision/RelocalizationIncludesHeading", consensusIncludesHeading);
+  }
+
+  /** Common camera checks; intentionally independent of the odometry position. */
+  private String cameraRejection(Pose2d pose, double timestamp, int tags, double distance) {
+    if (DriverStation.isEStopped()) return "EStopped";
+    if (trackingGamepiece || inputs.pipelineAtual != PIPELINE_APRILTAG) return "WrongPipeline";
+    if (tags < TAGS_MINIMAS) return "NoPoseTags";
+    if (!Double.isFinite(timestamp) || timestamp <= 0.0) return "InvalidTimestamp";
+    if (pose == null || !Double.isFinite(pose.getX()) || !Double.isFinite(pose.getY())
+        || !Double.isFinite(pose.getRotation().getRadians())) return "InvalidPose";
+    if (pose.getX() < 0.0 || pose.getX() > fieldLayout.getFieldLength()
+        || pose.getY() < 0.0 || pose.getY() > fieldLayout.getFieldWidth()) return "OutsideField";
+    if (!Double.isFinite(distance) || distance <= 0.0
+        || distance > Constants.Vision.DISTANCIA_MAXIMA_VISAO_METROS) return "TagDistance";
+    return "None";
+  }
+
+  /** Nearby observations may correct even a badly initialized odometry. Distant ones keep the innovation gate. */
+  private String rejectionReason(Pose2d pose, double timestamp, int tags,
+      double distance, double ambiguity, boolean megaTag2) {
+    String reason = cameraRejection(pose, timestamp, tags, distance);
+    if (!reason.equals("None")) return reason;
+    if (timestamp <= ultimoTimestampAceito) return "DuplicateOrOldFrame";
+    if (!megaTag2 && inputs.fiduciaisMegaTag1Disponiveis && !inputs.idsValidosMegaTag1)
+      return "UnknownFiducial";
+    // Ambiguity affects heading confidence, not necessarily the XY measurement.
+    if (!megaTag2 && tags == 1 && !translationAmbiguityAllowed(ambiguity)) return "SingleTagAmbiguity";
+    if (!megaTag2 && tags == 1 && !isDirectDistance(distance)
+        && !knownGoodAmbiguity(ambiguity, Constants.Vision.AMBIGUIDADE_MAXIMA_TAG_UNICA_HEADING))
+      return "SingleTagAmbiguityFar";
     double yawRate = drive.getYawVelocityRadPerSec();
     if (!Double.isFinite(yawRate) || Math.abs(yawRate)
-        > Constants.Vision.VELOCIDADE_ANGULAR_MAXIMA_PARA_VISAO_RAD_S) {
-      return false;
-    }
+        > Constants.Vision.VELOCIDADE_ANGULAR_MAXIMA_PARA_VISAO_RAD_S) return "YawRate";
+    var historical = drive.getPoseAtTimestamp(timestamp);
+    if (historical.isEmpty()) return "NoOdometryAtTimestamp";
+    if (!megaTag2 && isDirectDistance(distance)) return "None";
+    double error = pose.getTranslation().getDistance(historical.get().getTranslation());
+    double tolerance = Math.max(1.0, distance * (tags >= 2 ? 1.5 : 1.0));
+    if (error > tolerance) return "OdometryInnovationTooLarge";
+    return "None";
+  }
 
-    var poseNoInstante = drive.getPoseAtTimestamp(timestamp);
-    if (poseNoInstante.isEmpty()) {
-      return false;
-    }
-    double erro = pose.getTranslation().getDistance(poseNoInstante.get().getTranslation());
-    double tolerancia = Math.max(1.0, distancia * (tags >= 2 ? 1.5 : 1.0));
-    if (erro > tolerancia) {
-      return false;
-    }
+  public void setRelocalizationPermission(BooleanSupplier permission) {
+    relocalizationPermission = permission;
+  }
 
-    if (tags == 1
-        && ambiguidade > Constants.Vision.AMBIGUIDADE_MAXIMA_TAG_UNICA_HEADING
-        && ambiguidade > 0.0) {
+  /** Explicit stationary reset is allowed in teleop and disabled bench tests, never auto or enabled test. */
+  public static boolean isRelocalizationModeAllowed() {
+    return !DriverStation.isEStopped()
+        && (DriverStation.isDisabled() || DriverStation.isTeleopEnabled());
+  }
+
+  /** LB arms a one-shot, stationary absolute reset; no movement command is issued. */
+  public void requestRelocalization() {
+    relocalizationRequests++;
+    if (Constants.MODO_ATUAL != Constants.Mode.REAL || !isRelocalizationModeAllowed()) {
+      relocalizationStatus = "RequestBlockedRobotMode";
+      return;
+    }
+    disableGamepieceTracking();
+    relocalizationRequestedAt = Timer.getFPGATimestamp();
+    relocalizationPending = true;
+    stationarySince = Double.NaN;
+    lastRelocalizationTimestamp = -1.0;
+    consensus.reset();
+    consensusIncludesHeading = false;
+    relocalizationStatus = "WaitingForFreshAprilTag";
+  }
+
+  private void cancelRelocalization(String reason) {
+    relocalizationPending = false;
+    consensus.reset();
+    stationarySince = Double.NaN;
+    relocalizationStatus = reason;
+  }
+
+  private boolean processRelocalization() {
+    double now = Timer.getFPGATimestamp();
+    if (!isRelocalizationModeAllowed()) {
+      cancelRelocalization("CancelledRobotMode");
       return false;
     }
-
-    return !DriverStation.isEStopped();
+    if (now - relocalizationRequestedAt > Constants.Vision.RELOCALIZACAO_TIMEOUT_S) {
+      cancelRelocalization("Timeout: " + relocalizationStatus);
+      return false;
+    }
+    var speed = drive.getChassisSpeeds();
+    double translationSpeed = Math.hypot(speed.vxMetersPerSecond, speed.vyMetersPerSecond);
+    double yawRate = Math.abs(drive.getYawVelocityRadPerSec());
+    double omega = Math.abs(speed.omegaRadiansPerSecond);
+    boolean permission = relocalizationPermission.getAsBoolean();
+    Logger.recordOutput("Vision/Relocalization/Permission", permission);
+    Logger.recordOutput("Vision/Relocalization/MeasuredSpeedMps", translationSpeed);
+    Logger.recordOutput("Vision/Relocalization/MeasuredOmegaRadSec", omega);
+    Logger.recordOutput("Vision/Relocalization/YawRateRadSec", yawRate);
+    if (!permission || !Double.isFinite(translationSpeed)
+        || !Double.isFinite(yawRate) || !Double.isFinite(omega)
+        || translationSpeed > Constants.Vision.RELOCALIZACAO_VELOCIDADE_MAX_MPS
+        || Math.max(yawRate, omega) > Constants.Vision.RELOCALIZACAO_OMEGA_MAX_RAD_S) {
+      stationarySince = Double.NaN;
+      consensus.reset();
+      relocalizationStatus = "WaitingForStationaryRobotAndNeutralSticks";
+      return false;
+    }
+    if (!Double.isFinite(stationarySince)) stationarySince = now;
+    if (now - stationarySince < Constants.Vision.RELOCALIZACAO_TEMPO_PARADO_S) {
+      relocalizationStatus = "WaitingForStationaryRobotAndNeutralSticks";
+      return false;
+    }
+    // MT1 is independent of the old heading; MT2 cannot establish an unknown field yaw.
+    Pose2d pose = inputs.poseMegaTag1;
+    double timestamp = inputs.timestampMegaTag1;
+    int tags = inputs.quantidadeTagsMegaTag1;
+    double distance = inputs.distanciaMediaTagsMegaTag1;
+    double ambiguity = inputs.ambiguidadeMinimaMegaTag1;
+    String reason = cameraRejection(pose, timestamp, tags, distance);
+    if (reason.equals("NoPoseTags") && !inputs.statusMegaTag1.equals("NotReported"))
+      reason = inputs.statusMegaTag1;
+    // Incomplete metadata is permitted only for a close, translation-only reset,
+    // with a known visible primary tag. A full yaw reset still needs validated fiducials.
+    if (reason.equals("None") && inputs.fiduciaisMegaTag1Disponiveis && !inputs.idsValidosMegaTag1)
+      reason = "UnknownFiducial";
+    boolean headingTrusted = inputs.idsValidosMegaTag1 && (tags >= 2
+        || (distance <= Constants.Vision.DISTANCIA_MAXIMA_TAG_UNICA_HEADING_METROS
+            && knownGoodAmbiguity(ambiguity, Constants.Vision.RELOCALIZACAO_AMBIGUIDADE_MAX)));
+    if (reason.equals("None") && !inputs.idsValidosMegaTag1
+        && (!isDirectDistance(distance) || !inputs.temAlvo
+            || fieldLayout.getTagPose(inputs.aprilTagID).isEmpty()))
+      reason = "NoKnownPoseFiducials";
+    if (reason.equals("None") && (timestamp <= Math.max(relocalizationRequestedAt, stationarySince)
+        || timestamp > now || now - timestamp > Constants.Vision.RELOCALIZACAO_IDADE_MAXIMA_S))
+      reason = "WaitingForFreshFrame";
+    if (reason.equals("None") && (distance > Constants.Vision.RELOCALIZACAO_DISTANCIA_MAX_M
+        || (!headingTrusted && !isDirectDistance(distance)))) reason = "TagTooFarForReset";
+    if (reason.equals("None") && tags == 1 && !translationAmbiguityAllowed(ambiguity))
+      reason = "SingleTagAmbiguity";
+    if (!reason.equals("None")) {
+      consensus.reset();
+      relocalizationStatus = reason;
+      return false;
+    }
+    if (timestamp <= lastRelocalizationTimestamp) return false;
+    lastRelocalizationTimestamp = timestamp;
+    if (consensus.count() > 0 && consensusIncludesHeading != headingTrusted) consensus.reset();
+    consensusIncludesHeading = headingTrusted;
+    // In translation-only mode keep the existing field heading, not a noisy MT1 yaw.
+    Pose2d resetPose = headingTrusted ? pose : new Pose2d(pose.getTranslation(), drive.getHeading());
+    if (!consensus.add(resetPose, timestamp)) {
+      relocalizationStatus = "ConfirmingConsistentFrames";
+      return false;
+    }
+    // Explicit reset can work even on the bench without odometry history. Normal fusion cannot.
+    drive.relocalizeFromVision(resetPose);
+    ultimoTimestampAceito = now; // prevent fusing captures made before the reset
+    lastRelocalizationReset = now;
+    relocalizationPending = false;
+    relocalizationStatus = headingTrusted ? "Success" : "SuccessTranslationOnly";
+    return true;
   }
 
   // ---------------------------------------------------------------------------
@@ -207,6 +395,7 @@ public class Vision extends SubsystemBase {
 
   /** Enables Game Piece detection. */
   public void enableGamepieceTracking() {
+    if (relocalizationPending) cancelRelocalization("CancelledGamepieceTracking");
     trackingGamepiece = true;
     inputs.temAlvoGamepiece = false;
     io.definirPipeline(PIPELINE_GAMEPIECE);

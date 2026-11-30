@@ -199,12 +199,16 @@ public class VisionIOSim implements VisionIO {
                 .plus(Rotation2d.fromDegrees(random.nextGaussian() * MT1_HEADING_NOISE_DEG)));
     inputs.timestampMegaTag1 = timestamp;
     inputs.quantidadeTagsMegaTag1 = visibleCount;
+    inputs.fiduciaisMegaTag1Disponiveis = true;
+    inputs.idsValidosMegaTag1 = true;
     inputs.distanciaMediaTagsMegaTag1 = averageDistance;
     inputs.ambiguidadeMinimaMegaTag1 = ambiguity;
   }
 
   private void limparMedicoes(VisionIOInputs inputs) {
     inputs.quantidadeTagsMegaTag1 = 0;
+    inputs.fiduciaisMegaTag1Disponiveis = false;
+    inputs.idsValidosMegaTag1 = false;
     inputs.quantidadeTagsMegaTag2 = 0;
     inputs.distanciaMediaTagsMegaTag1 = 0.0;
     inputs.distanciaMediaTagsMegaTag2 = 0.0;

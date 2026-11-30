@@ -1,6 +1,8 @@
 package frc.robot.sharks;
 
 import com.pathplanner.lib.auto.AutoBuilder;
+import com.pathplanner.lib.auto.NamedCommands;
+import frc.robot.sharks.commands.swerve.DriveToPose;
 import edu.wpi.first.wpilibj.DriverStation;
 import edu.wpi.first.wpilibj2.command.sysid.SysIdRoutine;
 import edu.wpi.first.wpilibj.XboxController;
@@ -50,6 +52,10 @@ public class RobotContainer {
                 headingController.aplicarCorrecaoReferencia(correcao);
             }
         });
+
+        vision.setRelocalizationPermission(() -> sticksNeutral()
+            && !driverController.getRightBumperButton()
+            && !driverController.getYButton() && !driverController.getLeftStickButton());
 
         configureNamedCommands();
         meuSeletorAuto = doAutoSelector();
@@ -108,9 +114,20 @@ public class RobotContainer {
         new Trigger(() -> DriverStation.isTeleopEnabled()
                 && Constants.MODO_ATUAL != Constants.Mode.SIM
                 && DriverStation.isJoystickConnected(Constants.Controles.PORTA_DRIVER)
-                && driverController.getRightBumperButton() && !driverController.getYButton()
+                && driverController.getRightBumperButton() && !driverController.getLeftBumperButton()
+                && !driverController.getYButton()
                 && !driverController.getLeftStickButton())
             .whileTrue(Commands.runOnce(headingController::desativar).andThen(trackgamepiece));
+
+        // LB solicita uma nova localização absoluta (sem manter o botão pressionado).
+        new Trigger(() -> Vision.isRelocalizationModeAllowed()
+                && Constants.MODO_ATUAL == Constants.Mode.REAL
+                && DriverStation.isJoystickConnected(Constants.Controles.PORTA_DRIVER)
+                && driverController.getLeftBumperButton() && !driverController.getRightBumperButton())
+            .onTrue(Commands.runOnce(() -> {
+                trackgamepiece.cancel();
+                vision.requestRelocalization();
+            }).ignoringDisable(true));
 
         // Elevator presets are only available while teleoperated control is enabled.
         Trigger teleop = new Trigger(() ->
@@ -141,6 +158,10 @@ public class RobotContainer {
 
     /** Rearme automatico opcional somente com os comandos de movimento soltos. */
     public void atualizarRearmeSeguranca() {
+        SmartDashboard.putBoolean("Vision/LBPressed", driverController.getLeftBumperButton());
+        SmartDashboard.putBoolean("Vision/RBPressed", driverController.getRightBumperButton());
+        SmartDashboard.putBoolean("Vision/SticksNeutral", sticksNeutral());
+        SmartDashboard.putBoolean("Vision/LBModeAllowed", Vision.isRelocalizationModeAllowed());
         swerve.autoRearmSafety(sticksNeutral() && !driverController.getYButton()
             && !driverController.getLeftStickButton() && !driverController.getRightBumperButton());
     }
@@ -171,7 +192,11 @@ public class RobotContainer {
     /** Observation only; runs even with no dashboard connected. */
     
     private void configureNamedCommands() {
-        // Register PathPlanner event commands here when needed.
+        // Registrar antes de construir o chooser: estes comandos fazem parte do AutoSquare.
+        for (int i = 1; i <= 4; i++) {
+            String pathName = "Path " + i;
+            NamedCommands.registerCommand("Corrigir " + pathName, new DriveToPose(swerve, pathName));
+        }
     }
 
     private SendableChooser<Command> doAutoSelector() {

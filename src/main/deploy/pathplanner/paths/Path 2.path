@@ -8,8 +8,8 @@
       },
       "prevControl": null,
       "nextControl": {
-        "x": 3.2498002853067045,
-        "y": 5.658801711840229
+        "x": 3.2627389443651924,
+        "y": 6.7974037089871615
       },
       "isLocked": false,
       "linkedName": "Fim do Path1"
@@ -21,7 +21,7 @@
       },
       "prevControl": {
         "x": 3.2627389443651924,
-        "y": 7.392582025677603
+        "y": 6.215164051355207
       },
       "nextControl": null,
       "isLocked": false,
@@ -33,8 +33,8 @@
   "pointTowardsZones": [],
   "eventMarkers": [],
   "globalConstraints": {
-    "maxVelocity": 3.0,
-    "maxAcceleration": 3.0,
+    "maxVelocity": 2.0,
+    "maxAcceleration": 2.0,
     "maxAngularVelocity": 120.0,
     "maxAngularAcceleration": 360.0,
     "nominalVoltage": 12.0,
@@ -50,5 +50,5 @@
     "velocity": 0,
     "rotation": 0.0
   },
-  "useDefaultConstraints": true
+  "useDefaultConstraints": false
 }

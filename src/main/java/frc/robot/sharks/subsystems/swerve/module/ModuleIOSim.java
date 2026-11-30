@@ -8,7 +8,6 @@ import edu.wpi.first.math.controller.PIDController;
 import edu.wpi.first.math.geometry.Rotation2d;
 import edu.wpi.first.math.system.plant.DCMotor;
 import edu.wpi.first.math.system.plant.LinearSystemId;
-import edu.wpi.first.math.util.Units;
 import edu.wpi.first.wpilibj.Timer;
 import edu.wpi.first.wpilibj.simulation.DCMotorSim;
 import frc.robot.sharks.Constants;
@@ -19,8 +18,8 @@ public class ModuleIOSim implements ModuleIO {
   private static final double DRIVE_KP = 0.05;
   private static final double DRIVE_KD = 0.0;
   private static final double DRIVE_KS = 0.0;
-  private static final double DRIVE_KV_ROT = 0.91035;
-  private static final double DRIVE_KV = 1.0 / Units.rotationsToRadians(1.0 / DRIVE_KV_ROT);
+  // O ganho do modelo depende da reducao real de cada modulo (V por rad/s da roda).
+  private final double driveKV;
   private static final double TURN_KP = 8.0;
   private static final double TURN_KD = 0.0;
   private static final DCMotor DRIVE_GEARBOX = DCMotor.getKrakenX60Foc(1);
@@ -46,6 +45,7 @@ public class ModuleIOSim implements ModuleIO {
   public ModuleIOSim(
       SwerveModuleConstants<TalonFXConfiguration, TalonFXConfiguration, CANcoderConfiguration>
           constants) {
+    driveKV = constants.DriveMotorGearRatio / DRIVE_GEARBOX.KvRadPerSecPerVolt;
     driveSim =
         new DCMotorSim(
             LinearSystemId.createDCMotorSystem(
@@ -129,7 +129,7 @@ public class ModuleIOSim implements ModuleIO {
   public void setDriveVelocity(double velocityRadPerSec, double feedforwardVolts) {
     driveClosedLoop = true;
     driveFFVolts = DRIVE_KS * Math.signum(velocityRadPerSec)
-        + DRIVE_KV * velocityRadPerSec + feedforwardVolts;
+        + driveKV * velocityRadPerSec + feedforwardVolts;
     driveController.setSetpoint(velocityRadPerSec);
   }
 

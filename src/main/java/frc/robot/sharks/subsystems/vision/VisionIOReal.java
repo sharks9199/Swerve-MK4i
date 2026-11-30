@@ -1,40 +1,48 @@
 package frc.robot.sharks.subsystems.vision;
 
+import edu.wpi.first.apriltag.AprilTagFieldLayout;
 import edu.wpi.first.math.geometry.Pose2d;
-import edu.wpi.first.math.geometry.Rotation2d;
 import edu.wpi.first.networktables.DoubleArraySubscriber;
 import edu.wpi.first.networktables.NetworkTable;
 import edu.wpi.first.networktables.NetworkTableEntry;
 import edu.wpi.first.networktables.NetworkTableInstance;
+import edu.wpi.first.networktables.DoubleArrayEntry;
+import edu.wpi.first.networktables.TimestampedDoubleArray;
+import frc.robot.LimelightHelpers;
 import edu.wpi.first.wpilibj.Timer;
 import frc.robot.sharks.Constants;
 
 /** Limelight NetworkTables adapter. Requires Limelight OS 2026+ for {@code botpose_orb_wpiblue}. */
 public class VisionIOReal implements VisionIO {
+  private final AprilTagFieldLayout fieldLayout = AprilTagFieldLayout.loadField(Constants.Vision.CAMPO);
   private final NetworkTable table =
       NetworkTableInstance.getDefault().getTable(Constants.Vision.NOME_LIMELIGHT);
-  private final NetworkTableEntry orientation = table.getEntry("robot_orientation_set");
-  private final DoubleArraySubscriber megaTag1Entry =
-      table.getDoubleArrayTopic("botpose_wpiblue").subscribe(new double[0]);
-  private final DoubleArraySubscriber megaTag2Entry =
-      table.getDoubleArrayTopic("botpose_orb_wpiblue").subscribe(new double[0]);
+  private final DoubleArrayEntry megaTag1Entry = LimelightHelpers.getLimelightDoubleArrayEntry(
+      Constants.Vision.NOME_LIMELIGHT, "botpose_wpiblue");
+  private final DoubleArrayEntry megaTag2Entry = LimelightHelpers.getLimelightDoubleArrayEntry(
+      Constants.Vision.NOME_LIMELIGHT, "botpose_orb_wpiblue");
   private final DoubleArraySubscriber targetEntry = table.getDoubleArrayTopic("t2d").subscribe(new double[0]);
   private final NetworkTableEntry pipelineEntry = table.getEntry("getpipe");
   private final NetworkTableEntry heartbeat = table.getEntry("hb");
   private double ultimaTrocaPipeline = 0.0;
+  private int requestedPipeline = -1;
   private int observedPipeline = -2;
   private double pipelineObservedAt = 0.0;
 
   @Override
   public void definirPipeline(int pipeline) {
+    // Do not invalidate frames just because LB requests the already-active pipeline.
+    if (requestedPipeline == pipeline && pipelineEntry.getDouble(-1.0) == pipeline) return;
+    requestedPipeline = pipeline;
     ultimaTrocaPipeline = Timer.getFPGATimestamp();
-    table.getEntry("pipeline").setDouble(pipeline);
+    LimelightHelpers.setPipelineIndex(Constants.Vision.NOME_LIMELIGHT, pipeline);
   }
 
   @Override
   public void definirOrientacao(double yawGraus, double yawRateGrausPorSegundo) {
 
-    orientation.setDoubleArray(new double[] {yawGraus, yawRateGrausPorSegundo, 0, 0, 0, 0});
+    LimelightHelpers.SetRobotOrientation(Constants.Vision.NOME_LIMELIGHT,
+        yawGraus, yawRateGrausPorSegundo, 0, 0, 0, 0);
   }
 
   @Override
@@ -46,8 +54,8 @@ public class VisionIOReal implements VisionIO {
     inputs.ty = hasT2d ? t[5] : table.getEntry("ty").getDouble(0.0);
     double now = Timer.getFPGATimestamp();
     double frameTime = heartbeat.getLastChange() / 1_000_000.0;
-    boolean frameRecente = frameTime <= 0.0
-        || (frameTime <= now + 0.10 && now - frameTime <= 1.0);
+    boolean frameRecente = frameTime > 0.0
+        && frameTime <= now + 0.10 && now - frameTime <= 1.0;
     double pipeline = pipelineEntry.getDouble(-1.0);
     inputs.pipelineAtual = Double.isFinite(pipeline) && pipeline == Math.rint(pipeline)
         && pipeline >= 0 && pipeline <= 9 ? (int) pipeline : -1;
@@ -62,7 +70,7 @@ public class VisionIOReal implements VisionIO {
         && published <= now + 0.10 && now - published <= Constants.Vision.IDADE_MAXIMA_GAMEPIECE_S;
     boolean tvValid = hasT2d ? (frameRecente && targetFresh && t[0] >= 1.0)
         : (now - ultimaTrocaPipeline > 0.10 && now - pipelineObservedAt > 0.10
-            && table.getEntry("tv").getDouble(0.0) >= 1.0);
+            && frameRecente && table.getEntry("tv").getDouble(0.0) >= 1.0);
     inputs.temAlvo = tvValid;
     inputs.areaGamepiece = hasT2d ? t[8] : table.getEntry("ta").getDouble(0.0);
     inputs.temAlvoGamepiece = inputs.temAlvo && inputs.pipelineAtual == 1
@@ -72,54 +80,73 @@ public class VisionIOReal implements VisionIO {
     // Leitura atômica: valores e timestamp pertencem à mesma publicação NT.
     var mt1 = megaTag1Entry.getAtomic();
     var mt2 = megaTag2Entry.getAtomic();
-    preencherPose(mt1.value, mt1.timestamp, false, inputs);
-    preencherPose(mt2.value, mt2.timestamp, true, inputs);
+    inputs.rawBotposeMegaTag1 = mt1.value;
+    inputs.rawBotposeMegaTag2 = mt2.value;
+    inputs.rawTv = table.getEntry("tv").getDouble(0.0);
+    inputs.rawTid = table.getEntry("tid").getDouble(-1.0);
+    inputs.rawPublishAgeMegaTag1 = mt1.timestamp > 0 ? now - mt1.timestamp / 1_000_000.0 : -1.0;
+    inputs.rawPublishAgeMegaTag2 = mt2.timestamp > 0 ? now - mt2.timestamp / 1_000_000.0 : -1.0;
+    preencherPose(mt1, false, inputs);
+    preencherPose(mt2, true, inputs);
 
-    inputs.aprilTagID = inputs.temAlvo && inputs.pipelineAtual == 0 && Double.isFinite(t[9])
-        && t[9] > 0 && t[9] == Math.rint(t[9]) && t[9] <= Integer.MAX_VALUE ? (int)t[9] : -1;
+    double id = hasT2d ? t[9] : table.getEntry("tid").getDouble(-1.0);
+    inputs.aprilTagID = inputs.temAlvo && inputs.pipelineAtual == 0 && Double.isFinite(id)
+        && id > 0 && id == Math.rint(id) && id <= Integer.MAX_VALUE ? (int) id : -1;
   }
 
-  /**
-   * Parses a Limelight pose array into the MegaTag 1 or MegaTag 2 fields of the inputs.
-   *
-   * @param dados raw array from NetworkTables
-   * @param atualizadoEmMicros NetworkTables last-update timestamp in microseconds
-   * @param megaTag2 {@code true} to fill the MegaTag 2 fields, {@code false} for MegaTag 1
-   * @param inputs the inputs object to populate
-   */
-  private void preencherPose(
-      double[] dados, long atualizadoEmMicros, boolean megaTag2, VisionIOInputs inputs) {
-    // Reject data that never updated, arrived from the future, or is too old.
-    double timestamp = VisionTimestampUtil.timestampCaptura(
-        atualizadoEmMicros, dados.length > 6 ? dados[6] : Double.NaN,
-        Timer.getFPGATimestamp(), 0.50);
-    if (dados.length < 11 || timestamp <= 0.0 || timestamp <= ultimaTrocaPipeline
-        || inputs.pipelineAtual != 0 || !Double.isFinite(dados[0])
-        || !Double.isFinite(dados[1]) || !Double.isFinite(dados[5])
-        || !Double.isFinite(dados[7]) || dados[7] < 1.0
-        || dados[7] > Integer.MAX_VALUE || dados[7] != Math.rint(dados[7])) {
+  /** Parse through the same LimelightHelpers decoder used by the public MT1/MT2 API. */
+  private void preencherPose(TimestampedDoubleArray frame, boolean megaTag2, VisionIOInputs inputs) {
+    double[] dados = frame.value;
+    var estimate = LimelightHelpers.parseBotPoseEstimate(frame, megaTag2);
+    double timestamp = VisionTimestampUtil.timestampCaptura(frame.timestamp,
+        dados.length > 6 ? dados[6] : Double.NaN, Timer.getFPGATimestamp(), 0.50);
+    String status = "OK";
+    if (inputs.pipelineAtual != 0) status = "WrongPipeline";
+    else if (dados.length < 11) status = "MissingBotposeArray";
+    else if (estimate == null) status = "InvalidPoseArray";
+    else if (timestamp <= 0.0) status = "StaleOrInvalidTimestamp";
+    else if (timestamp <= ultimaTrocaPipeline || timestamp <= pipelineObservedAt)
+      status = "WaitingForNewPipelineFrame";
+    else if (estimate.tagCount < 1) status = "NoPoseTags";
+    if (megaTag2) inputs.statusMegaTag2 = status;
+    else {
+      inputs.statusMegaTag1 = status;
+      inputs.idsValidosMegaTag1 = false;
+      inputs.fiduciaisMegaTag1Disponiveis = false;
+    }
+    if (!status.equals("OK")) {
       if (megaTag2) {
         inputs.quantidadeTagsMegaTag2 = 0;
         inputs.distanciaMediaTagsMegaTag2 = 0.0;
+        inputs.ambiguidadeMinimaMegaTag2 = 1.0;
         inputs.timestampMegaTag2 = 0.0;
+        inputs.poseMegaTag2 = new Pose2d();
       } else {
         inputs.quantidadeTagsMegaTag1 = 0;
         inputs.distanciaMediaTagsMegaTag1 = 0.0;
+        inputs.ambiguidadeMinimaMegaTag1 = 1.0;
         inputs.timestampMegaTag1 = 0.0;
+        inputs.poseMegaTag1 = new Pose2d();
       }
       return;
     }
-    Pose2d pose = new Pose2d(dados[0], dados[1], Rotation2d.fromDegrees(dados[5]));
-    int count = (int) Math.round(dados[7]);
-    double distance = dados[9];
-    // Os raw fiducials anexados a cada botpose pertencem ao próprio frame.
-    double ambiguity = 1.0;
-    if (dados.length == 11L + 7L * count) {
-      for (int i = 17; i < dados.length; i += 7) {
-        if (Double.isFinite(dados[i]) && dados[i] >= 0.0) {
-          ambiguity = Math.min(ambiguity, dados[i]);
-        }
+    Pose2d pose = estimate.pose;
+    timestamp = estimate.timestampSeconds;
+    int count = estimate.tagCount;
+    double distance = estimate.avgTagDist;
+    // Missing metadata is not the same as high ambiguity. Never invent fiducials.
+    double ambiguity = -1.0;
+    boolean complete = estimate.rawFiducials.length == count;
+    boolean allIdsKnown = complete;
+    for (var fiducial : estimate.rawFiducials) {
+      allIdsKnown &= fiducial != null && fieldLayout.getTagPose(fiducial.id).isPresent();
+      if (fiducial != null && Double.isFinite(fiducial.ambiguity) && fiducial.ambiguity >= 0.0) {
+        ambiguity = ambiguity < 0 ? fiducial.ambiguity : Math.max(ambiguity, fiducial.ambiguity);
       }
+    }
+    if (!megaTag2) {
+      inputs.fiduciaisMegaTag1Disponiveis = complete;
+      inputs.idsValidosMegaTag1 = allIdsKnown;
     }
     if (megaTag2) {
       inputs.poseMegaTag2 = pose;

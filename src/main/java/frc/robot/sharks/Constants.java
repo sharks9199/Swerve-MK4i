@@ -171,7 +171,9 @@ public final class Constants {
 
     private static final Slot0Configs GANHOS_TRACAO =
 
-        new Slot0Configs().withKP(0.2).withKI(0.0).withKD(0.08).withKS(0.24).withKV(0.12);
+        // SensorToMechanismRatio = 6.75: a unidade de velocidade e rotacao da roda/s.
+        // Estimativa inicial (0.12 * 6.75); validar e substituir pelo resultado do SysId.
+        new Slot0Configs().withKP(0.2).withKI(0.0).withKD(0.08).withKS(0.24).withKV(0.81);
 
     private static final ClosedLoopOutputType SAIDA_DIRECAO = ClosedLoopOutputType.Voltage;
 
@@ -453,13 +455,31 @@ public final class Constants {
     /** Maximum allowed additive drive voltage from PathPlanner feedforward. */
     public static final double FF_VOLTS_MAX = 2.0;
     /** Proportional gain for translation tracking. */
-    public static final double KP_TRANSLACAO = 4.0;
+    public static final double KP_TRANSLACAO = 5.0;
 
     /** Proportional gain for rotation tracking. */
-    public static final double KP_ROTACAO = 4.0;
+    public static final double KP_ROTACAO = 5.0;
 
     /** Wheel coefficient of friction against the carpet. */
-    public static final double COEFICIENTE_ATRITO_RODA = 1.15;
+    public static final double COEFICIENTE_ATRITO_RODA = 1.1;
+
+    // Limites independentes do modo lento/rapido do piloto. O perfil do PathPlanner
+    // e mais conservador (2 m/s, 2 m/s^2); a margem permite corrigir erro de seguimento.
+    public static final double MAX_VELOCIDADE_MPS = 3.0;
+    public static final double MAX_ACELERACAO_MPS2 = 4.0;
+    public static final double MAX_OMEGA_RAD_S = Math.toRadians(180.0);
+    public static final double MAX_ALPHA_RAD_S2 = Math.toRadians(360.0);
+
+    public static final double CORRECAO_KP_TRANSLACAO = 3.0;
+    public static final double CORRECAO_KP_ROTACAO = 4.0;
+    public static final double CORRECAO_MAX_MPS = 0.75;
+    public static final double CORRECAO_MAX_OMEGA_RAD_S = Math.toRadians(90.0);
+    public static final double CORRECAO_TOLERANCIA_M = 0.04;
+    public static final double CORRECAO_TOLERANCIA_RAD = Math.toRadians(2.0);
+    public static final double CORRECAO_TOLERANCIA_MPS = 0.10;
+    public static final double CORRECAO_TOLERANCIA_OMEGA_RAD_S = Math.toRadians(8.0);
+    public static final int CORRECAO_CICLOS_ESTAVEIS = 5;
+    public static final double CORRECAO_TIMEOUT_S = 1.5;
 
     private Autonomo() {}
   }
@@ -479,6 +499,12 @@ public final class Constants {
     /** Measurements from tags farther than this are rejected, in meters. */
     public static final double DISTANCIA_MAXIMA_VISAO_METROS = 6.0;
 
+    // Faixa de fusão direta inspirada na Maximus: não depende da pose anterior.
+    public static final double DISTANCIA_FUSAO_DIRETA_M = 3.0;
+    public static final double AMBIGUIDADE_MAXIMA_TRANSLACAO = 0.70;
+    public static final double FUSAO_DIRETA_XY_MULTIPLAS_TAGS_M = 0.08;
+    public static final double FUSAO_DIRETA_XY_TAG_UNICA_M = 0.20;
+
     /** Measurements are rejected while the robot rotates faster than this, in rad/s. */
     public static final double VELOCIDADE_ANGULAR_MAXIMA_PARA_VISAO_RAD_S =
         Units.degreesToRadians(540.0);
@@ -488,6 +514,18 @@ public final class Constants {
 
     /** Maximum pose ambiguity at which a single tag may be used for heading. */
     public static final double AMBIGUIDADE_MAXIMA_TAG_UNICA_HEADING = 0.15;
+
+    // Relocalização manual (LB): somente com robô parado e frames MT1 consistentes.
+    public static final double RELOCALIZACAO_TIMEOUT_S = 8.0;
+    public static final double RELOCALIZACAO_IDADE_MAXIMA_S = 0.25;
+    public static final double RELOCALIZACAO_VELOCIDADE_MAX_MPS = 0.15;
+    public static final double RELOCALIZACAO_OMEGA_MAX_RAD_S = Units.degreesToRadians(15.0);
+    public static final double RELOCALIZACAO_AMBIGUIDADE_MAX = 0.25;
+    public static final double RELOCALIZACAO_DISTANCIA_MAX_M = 4.0;
+    public static final int RELOCALIZACAO_FRAMES = 3;
+    public static final double RELOCALIZACAO_CONSISTENCIA_XY_M = 0.25;
+    public static final double RELOCALIZACAO_CONSISTENCIA_HEADING_RAD = Units.degreesToRadians(12.0);
+    public static final double RELOCALIZACAO_TEMPO_PARADO_S = 0.30;
 
     public static final double MT1_DESVIO_XY_MULTIPLAS_TAGS_METROS = 0.45;
     public static final double MT1_DESVIO_XY_TAG_UNICA_METROS = 0.80;

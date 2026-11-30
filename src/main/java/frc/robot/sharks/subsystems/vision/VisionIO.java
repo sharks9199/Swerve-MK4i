@@ -18,6 +18,18 @@ public interface VisionIO {
     public double ty = 0.0;
     public double areaGamepiece = 0.0;
 
+    public double[] rawBotposeMegaTag1 = new double[0];
+    public double[] rawBotposeMegaTag2 = new double[0];
+    public double rawTv = 0.0;
+    public double rawTid = -1.0;
+    public double rawPublishAgeMegaTag1 = -1.0;
+    public double rawPublishAgeMegaTag2 = -1.0;
+
+    public boolean idsValidosMegaTag1 = false;
+    public boolean fiduciaisMegaTag1Disponiveis = false;
+    public String statusMegaTag1 = "NotReported";
+    public String statusMegaTag2 = "NotReported";
+
     public int quantidadeTagsMegaTag1 = 0;
     public double distanciaMediaTagsMegaTag1 = 0.0;
     public double ambiguidadeMinimaMegaTag1 = 1.0;

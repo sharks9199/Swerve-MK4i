@@ -3,6 +3,7 @@
 package frc.robot;
 
 import edu.wpi.first.networktables.DoubleArrayEntry;
+import edu.wpi.first.networktables.PubSubOption;
 import edu.wpi.first.networktables.NetworkTable;
 import edu.wpi.first.networktables.NetworkTableEntry;
 import edu.wpi.first.networktables.NetworkTableInstance;
@@ -704,13 +705,21 @@ public class LimelightHelpers {
     private static PoseEstimate getBotPoseEstimate(String limelightName, String entryName, boolean isMegaTag2) {
         DoubleArrayEntry poseEntry = LimelightHelpers.getLimelightDoubleArrayEntry(limelightName, entryName);
         
-        TimestampedDoubleArray tsValue = poseEntry.getAtomic();
+        return parseBotPoseEstimate(poseEntry.getAtomic(), isMegaTag2);
+    }
+
+    /** Decode the same atomic snapshot used for raw diagnostics (Sharks integration). */
+    public static PoseEstimate parseBotPoseEstimate(TimestampedDoubleArray tsValue, boolean isMegaTag2) {
         double[] poseArray = tsValue.value;
         long timestamp = tsValue.timestamp;
         
-        if (poseArray.length == 0) {
-            // Handle the case where no data is available
-            return null; // or some default PoseEstimate
+        if (poseArray.length < 11 || timestamp <= 0
+            || !Double.isFinite(poseArray[0]) || !Double.isFinite(poseArray[1])
+            || !Double.isFinite(poseArray[5]) || !Double.isFinite(poseArray[6])
+            || poseArray[6] < 0 || !Double.isFinite(poseArray[7])
+            || poseArray[7] < 0 || poseArray[7] > 100
+            || poseArray[7] != Math.rint(poseArray[7])) {
+            return null;
         }
     
         var pose = toPose2D(poseArray);
@@ -723,16 +732,18 @@ public class LimelightHelpers {
         // Convert server timestamp from microseconds to seconds and adjust for latency
         double adjustedTimestamp = (timestamp / 1000000.0) - (latency / 1000.0);
     
-        RawFiducial[] rawFiducials = new RawFiducial[tagCount];
         int valsPerFiducial = 7;
         int expectedTotalVals = 11 + valsPerFiducial * tagCount;
+        RawFiducial[] rawFiducials = new RawFiducial[poseArray.length >= expectedTotalVals ? tagCount : 0];
     
-        if (poseArray.length != expectedTotalVals) {
+        if (poseArray.length < expectedTotalVals) {
             // Don't populate fiducials
         } else {
             for(int i = 0; i < tagCount; i++) {
                 int baseIndex = 11 + (i * valsPerFiducial);
-                int id = (int)poseArray[baseIndex];
+                double rawId = poseArray[baseIndex];
+                int id = Double.isFinite(rawId) && rawId > 0 && rawId <= Integer.MAX_VALUE
+                    && rawId == Math.rint(rawId) ? (int) rawId : -1;
                 double txnc = poseArray[baseIndex + 1];
                 double tync = poseArray[baseIndex + 2];
                 double ta = poseArray[baseIndex + 3];
@@ -880,7 +891,8 @@ public class LimelightHelpers {
         String key = tableName + "/" + entryName;
         return doubleArrayEntries.computeIfAbsent(key, k -> {
             NetworkTable table = getLimelightNTTable(tableName);
-            return table.getDoubleArrayTopic(entryName).getEntry(new double[0]);
+            return table.getDoubleArrayTopic(entryName).getEntry(new double[0],
+                PubSubOption.periodic(0.02), PubSubOption.keepDuplicates(true));
         });
     }
     

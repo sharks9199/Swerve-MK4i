@@ -131,6 +131,9 @@ public class Drive extends SubsystemBase {
   private double lastOmega = 0.0;
   private final TranslationSlewLimiter centralLimiter = new TranslationSlewLimiter(
       Constants.Swerve.ACELERACAO_MAXIMA_MPS2, Constants.Swerve.PERIODO_CONTROLE_SEGUNDOS);
+  private final TranslationSlewLimiter autoLimiter = new TranslationSlewLimiter(
+      Constants.Autonomo.MAX_ACELERACAO_MPS2, Constants.Swerve.PERIODO_CONTROLE_SEGUNDOS);
+  private double lastAutoOmega = 0.0;
   private double lastOdometryTimestamp = Double.NEGATIVE_INFINITY;
   private double firstOdometryTimestamp = Double.POSITIVE_INFINITY;
 
@@ -309,6 +312,13 @@ public class Drive extends SubsystemBase {
     // Nao substituir omega: uma ordem de parada deve continuar sendo zero.
     Logger.recordOutput("Autonomo/OmegaPathPlannerRadS", speeds.omegaRadiansPerSecond);
     runVelocity(speeds, feedforwardVolts);
+  }
+
+  /** Target for endpoint correction, using the same field overlay and heading telemetry. */
+  public void publicarAlvoCorrecao(Pose2d pose) {
+    alvoHeadingAutonomo = pose.getRotation();
+    Logger.recordOutput("Autonomo/PoseAlvo", pose);
+    arena.getObject("Alvo").setPose(pose);
   }
 
   /** Publishes the actual PathPlanner heading target without applying teleop heading control. */
@@ -602,26 +612,44 @@ public class Drive extends SubsystemBase {
         limitadas.vyMetrosSegundo(),
         limitadas.omegaRadSegundo());
 
+    // O PathPlanner ja gera perfil de movimento; usar rampa de seguranca independente
+    // do piloto, com margem para o feedback. Mantem teto fisico e reducao por bateria/tilt.
+    boolean auto = DriverStation.isAutonomousEnabled();
+    TranslationSlewLimiter limiter = auto ? autoLimiter : centralLimiter;
+    double omegaAnterior = auto ? lastAutoOmega : lastOmega;
+    double alphaMax = auto ? Constants.Autonomo.MAX_ALPHA_RAD_S2
+        : Constants.Swerve.ACELERACAO_ANGULAR_MAXIMA_RAD_S2;
     // Rampa central no referencial do campo, para nao limitar artificialmente curvas.
     // Uma ordem explicita de zero e uma parada imediata, sem atraso da rampa.
     if (Math.abs(speeds.vxMetersPerSecond) < 1e-9 && Math.abs(speeds.vyMetersPerSecond) < 1e-9
         && Math.abs(speeds.omegaRadiansPerSecond) < 1e-9) {
-      centralLimiter.reset(Translation2d.kZero);
-      lastOmega = 0.0;
+      resetVelocityLimiters();
     } else {
       Translation2d fieldTarget = new Translation2d(velocidadesLimitadas.vxMetersPerSecond,
           velocidadesLimitadas.vyMetersPerSecond).rotateBy(getHeading());
-      Translation2d fieldLimited = centralLimiter.calculate(fieldTarget, getAceleracaoMaximaAtual());
+      Translation2d fieldLimited = limiter.calculate(fieldTarget, getAceleracaoMaximaAtual());
       if (fieldLimited.getNorm() > getVelocidadeMaximaAtual()) {
         fieldLimited = fieldLimited.times(getVelocidadeMaximaAtual() / fieldLimited.getNorm());
-        centralLimiter.reset(fieldLimited);
+        limiter.reset(fieldLimited);
       }
-      lastOmega = MathUtil.clamp(DriveSafety.step(lastOmega, velocidadesLimitadas.omegaRadiansPerSecond,
-          Constants.Swerve.ACELERACAO_ANGULAR_MAXIMA_RAD_S2 * Math.min(powerFactor, tipFactor)
+      double omegaLimitado = MathUtil.clamp(DriveSafety.step(omegaAnterior, velocidadesLimitadas.omegaRadiansPerSecond,
+          alphaMax * Math.min(powerFactor, tipFactor)
               * Constants.Swerve.PERIODO_CONTROLE_SEGUNDOS),
           -getVelocidadeAngularMaximaAtual(), getVelocidadeAngularMaximaAtual());
+      if (auto) {
+        lastAutoOmega = omegaLimitado;
+        centralLimiter.reset(Translation2d.kZero);
+        lastOmega = 0.0;
+        Logger.recordOutput("Autonomo/LimitacaoLinearMps", fieldTarget.minus(fieldLimited).getNorm());
+        Logger.recordOutput("Autonomo/LimitacaoAngularRadS",
+            Math.abs(velocidadesLimitadas.omegaRadiansPerSecond - omegaLimitado));
+      } else {
+        lastOmega = omegaLimitado;
+        autoLimiter.reset(Translation2d.kZero);
+        lastAutoOmega = 0.0;
+      }
       velocidadesLimitadas = ChassisSpeeds.fromFieldRelativeSpeeds(
-          fieldLimited.getX(), fieldLimited.getY(), lastOmega, getHeading());
+          fieldLimited.getX(), fieldLimited.getY(), omegaLimitado, getHeading());
     }
     ChassisSpeeds velocidadesDiscretas =
         ChassisSpeeds.discretize(velocidadesLimitadas, Constants.Swerve.PERIODO_CONTROLE_SEGUNDOS);
@@ -641,7 +669,10 @@ public class Drive extends SubsystemBase {
     }
 
     SwerveDriveKinematics.desaturateWheelSpeeds(
-        estadosDesejados, getVelocidadeMaximaAtual());
+        estadosDesejados, auto
+            ? Math.min(Constants.Swerve.VELOCIDADE_MAXIMA_MPS_RAPIDO,
+                Constants.Swerve.VELOCIDADE_MAXIMA_FISICA_ESTIMADA_MPS) * Math.min(powerFactor, tipFactor)
+            : getVelocidadeMaximaAtual());
 
     Logger.recordOutput("SwerveStates/Setpoints", estadosDesejados);
     Logger.recordOutput("SwerveChassisSpeeds/Setpoints", velocidadesDiscretas);
@@ -662,9 +693,15 @@ public class Drive extends SubsystemBase {
     runVelocity(new ChassisSpeeds());
   }
 
-  private void stopImmediately() {
+  private void resetVelocityLimiters() {
     centralLimiter.reset(Translation2d.kZero);
+    autoLimiter.reset(Translation2d.kZero);
     lastOmega = 0.0;
+    lastAutoOmega = 0.0;
+  }
+
+  private void stopImmediately() {
+    resetVelocityLimiters();
     for (Module module : modules) module.stop();
   }
 
@@ -686,8 +723,7 @@ public class Drive extends SubsystemBase {
   /** Trava rodas em X; apenas enquanto o comando tem o requisito Drive. */
   public void xLock() {
     if (isSafetyBlocked() || !DriverStation.isTeleopEnabled()) { stopImmediately(); return; }
-    centralLimiter.reset(Translation2d.kZero);
-    lastOmega = 0.0;
+    resetVelocityLimiters();
     Translation2d[] locations = getModuleTranslations();
     for (int i = 0; i < modules.length; i++) {
       modules[i].runSetpoint(new SwerveModuleState(0.0, locations[i].getAngle()));
@@ -734,7 +770,9 @@ public class Drive extends SubsystemBase {
 
   /** Velocidade maxima do modo atual (m/s). */
   public double getVelocidadeMaximaAtual() {
-    double velocidadeConfigurada = modoLentoAtivo && !DriverStation.isAutonomousEnabled()
+    double velocidadeConfigurada = DriverStation.isAutonomousEnabled()
+        ? Constants.Autonomo.MAX_VELOCIDADE_MPS
+        : modoLentoAtivo
         ? Constants.Swerve.VELOCIDADE_MAXIMA_MPS_LENTO
         : Constants.Swerve.VELOCIDADE_MAXIMA_MPS_RAPIDO;
     return Math.min(velocidadeConfigurada, Constants.Swerve.VELOCIDADE_MAXIMA_FISICA_ESTIMADA_MPS)
@@ -743,15 +781,15 @@ public class Drive extends SubsystemBase {
 
   /** Velocidade angular maxima do modo atual (rad/s). */
   public double getVelocidadeAngularMaximaAtual() {
-    return (modoLentoAtivo && !DriverStation.isAutonomousEnabled()
-        ? Constants.Swerve.VELOCIDADE_ANGULAR_MAXIMA_RAD_S_LENTO
+    return (DriverStation.isAutonomousEnabled() ? Constants.Autonomo.MAX_OMEGA_RAD_S
+        : modoLentoAtivo ? Constants.Swerve.VELOCIDADE_ANGULAR_MAXIMA_RAD_S_LENTO
         : Constants.Swerve.VELOCIDADE_ANGULAR_MAXIMA_RAD_S_RAPIDO) * Math.min(powerFactor, tipFactor);
   }
 
   /** Aceleracao maxima do modo atual (m/s^2). */
   public double getAceleracaoMaximaAtual() {
-    return (modoLentoAtivo && !DriverStation.isAutonomousEnabled()
-        ? Constants.Swerve.ACELERACAO_MAXIMA_MPS2_LENTO
+    return (DriverStation.isAutonomousEnabled() ? Constants.Autonomo.MAX_ACELERACAO_MPS2
+        : modoLentoAtivo ? Constants.Swerve.ACELERACAO_MAXIMA_MPS2_LENTO
         : Constants.Swerve.ACELERACAO_MAXIMA_MPS2_RAPIDO) * Math.min(powerFactor, tipFactor);
   }
 
@@ -767,6 +805,20 @@ public class Drive extends SubsystemBase {
       simulatedGroundTruth.reset(pose);
       lastSimulationTimestamp = Double.NaN;
     }
+  }
+
+  /** Manual absolute pose reset from validated vision. Does not command any motor. */
+  public void relocalizeFromVision(Pose2d pose) {
+    Rotation2d before = getHeading();
+    setPose(pose);
+    Rotation2d correction = getHeading().minus(before);
+    // Keep the driver's existing field-relative joystick reference continuous.
+    driverGyroOffset = driverGyroOffset.plus(correction);
+    headingCorrectionListener.accept(correction);
+    Logger.recordOutput("Odometry/VisionPose", pose);
+    Logger.recordOutput("Odometry/VisionHeadingCorrectionDeg", correction.getDegrees());
+    arena.setRobotPose(getPose());
+    Logger.recordOutput("Odometry/Robot", getPose());
   }
 
   /** Independent pose source for simulated camera, never fused with vision estimates. */

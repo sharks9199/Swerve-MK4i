@@ -66,3 +66,9 @@ public final class OffsetsConstants {
 
   private OffsetsConstants() {}
 }
+
+
+
+// Bruno  e JJ esteve aqui 27/11/2026 20:20
+
+
