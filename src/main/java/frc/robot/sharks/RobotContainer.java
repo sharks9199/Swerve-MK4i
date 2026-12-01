@@ -91,7 +91,10 @@ public class RobotContainer {
         new Trigger(() -> DriverStation.isTeleopEnabled() && driverController.getStartButton())
             .onTrue(Commands.runOnce(this::zerarGuinada));
 
-        new Trigger(() -> DriverStation.isTeleopEnabled() && driverController.getAButton())
+        // A: alterna entre 2.50 m/s (lento) e 4.30 m/s (rapido), um toque por vez.
+        new Trigger(() -> DriverStation.isTeleopEnabled()
+                && DriverStation.isJoystickConnected(Constants.Controles.PORTA_DRIVER)
+                && driverController.getAButton())
             .onTrue(Commands.runOnce(swerve::alternarModoLento));
 
         new Trigger(() -> DriverStation.isTeleopEnabled() && driverController.getBackButton())

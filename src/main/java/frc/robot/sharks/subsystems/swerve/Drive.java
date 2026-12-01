@@ -100,7 +100,8 @@ public class Drive extends SubsystemBase {
   private Rotation2d driverGyroOffset =
       Rotation2d.fromDegrees(OffsetsConstants.Driver.FRENTE_GRAUS);
 
-  private boolean modoLentoAtivo = false;
+  // Inicia em modo lento; primeiro toque em A ativa o perfil rapido.
+  private boolean modoLentoAtivo = true;
 
   private Rotation2d alvoHeadingAutonomo = null;
 
