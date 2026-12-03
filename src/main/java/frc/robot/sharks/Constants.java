@@ -115,16 +115,16 @@ public final class Constants {
     // =======================================================================
 
     /** Modo lento: velocidade linear maxima do centro do robo (m/s). */
-    public static final double VELOCIDADE_MAXIMA_MPS_LENTO = 2.50;
+    public static final double VELOCIDADE_MAXIMA_MPS_LENTO = 2.65;
 
     /** Modo lento: aceleracao linear maxima solicitada (m/s^2). */
-    public static final double ACELERACAO_MAXIMA_MPS2_LENTO = 2.50;
+    public static final double ACELERACAO_MAXIMA_MPS2_LENTO = 2.65;
 
     /** Modo rapido: velocidade linear maxima do centro do robo (m/s). */
-    public static final double VELOCIDADE_MAXIMA_MPS_RAPIDO = 4.30;
+    public static final double VELOCIDADE_MAXIMA_MPS_RAPIDO = 5.30;
 
     /** Modo rapido: aceleracao linear maxima solicitada (m/s^2). */
-    public static final double ACELERACAO_MAXIMA_MPS2_RAPIDO = 4.00;
+    public static final double ACELERACAO_MAXIMA_MPS2_RAPIDO = 5.30;
 
     /** Modo lento: velocidade angular maxima (rad/s). */
     public static final double VELOCIDADE_ANGULAR_MAXIMA_RAD_S_LENTO =
@@ -139,7 +139,7 @@ public final class Constants {
         Units.degreesToRadians(360.0);
 
     /** Limite fisico TEORICO a 12 V; nao equivale a velocidade validada em campo. */
-    public static final double VELOCIDADE_MAXIMA_FISICA_ESTIMADA_MPS = 4.40;
+    public static final double VELOCIDADE_MAXIMA_FISICA_ESTIMADA_MPS = 5.30;
 
     /** Valor global de referencia para diagnosticos e configuracoes legadas. */
     public static final double VELOCIDADE_MAXIMA_MPS =
