@@ -17,6 +17,7 @@ public interface VisionIO {
     public double tx = 0.0;
     public double ty = 0.0;
     public double areaGamepiece = 0.0;
+    public double[] rawDetectionsGamepiece = new double[0];
 
     public double[] rawBotposeMegaTag1 = new double[0];
     public double[] rawBotposeMegaTag2 = new double[0];

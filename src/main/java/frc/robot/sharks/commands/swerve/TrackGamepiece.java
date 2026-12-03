@@ -6,6 +6,7 @@ import edu.wpi.first.math.controller.PIDController;
 import edu.wpi.first.math.kinematics.ChassisSpeeds;
 import edu.wpi.first.wpilibj.smartdashboard.SmartDashboard;
 import edu.wpi.first.wpilibj2.command.Command;
+import frc.robot.LimelightHelpers;
 import frc.robot.sharks.Constants;
 import frc.robot.sharks.OffsetsConstants;
 import frc.robot.sharks.subsystems.swerve.Drive;
@@ -27,6 +28,31 @@ public class TrackGamepiece extends Command {
 
     private static final double ANGLE_TOLERANCE = 1.5; // graus
     private static final double MAX_APPROACH_ANGLE = 25.0; // graus
+    private static final double HISTERESE_CENTRO_GRAUS = 5.0; // evita oscilacao ao virar para o grupo
+    private static final double FATOR_DESEMPATE_AREA = 1.20; // exige 20% mais area para trocar em empate
+
+    public enum Lado {
+        NENHUM("Nenhum"),
+        ESQUERDA("Esquerda"),
+        DIREITA("Direita");
+
+        public final String nome;
+
+        Lado(String nome) {
+            this.nome = nome;
+        }
+    }
+
+    public record AlvoSelecionado(
+        double tx,
+        double area,
+        Lado ladoEscolhido,
+        int totalDetectadas,
+        int qtdEsquerda,
+        int qtdDireita
+    ) {} // isso aqui ele só vai gravar qual o alvo selecionado para usar depois.
+
+    private Lado ladoAtual = Lado.NENHUM;
 
     private final PIDController pid =
         new PIDController(KP, KI, KD);
@@ -45,6 +71,7 @@ public class TrackGamepiece extends Command {
     @Override
     public void initialize() {
         pid.reset();
+        ladoAtual = Lado.NENHUM;
         swerve.stop();
         limelight.enableGamepieceTracking();
     }
@@ -61,13 +88,27 @@ public class TrackGamepiece extends Command {
             return;
         }
 
-        double tx = limelight.getTx() - OffsetsConstants.Limelight.TX_ALVO_GRAUS; //coloquei isso pq a limelight tá na lateral direita do robo
-        double area = limelight.getGamepieceArea();
+        Lado ladoAnterior = ladoAtual;
+        AlvoSelecionado alvo = selecionarAlvo(
+            limelight.getGamepieceDetections(),
+            limelight.getTx(),
+            limelight.getGamepieceArea(),
+            OffsetsConstants.Limelight.TX_ALVO_GRAUS,
+            ladoAtual
+        );
 
-        if (!Double.isFinite(tx) || !areaValida(area)) {
+        if (alvo == null) {
             parar("Dados invalidos");
             return;
         }
+
+        ladoAtual = alvo.ladoEscolhido();
+        if (ladoAnterior != Lado.NENHUM && ladoAnterior != ladoAtual) {
+            pid.reset();
+        }
+
+        double tx = alvo.tx();
+        double area = alvo.area();
 
         double stopArea = Constants.Vision.AREA_PARADA_GAMEPIECE_PERCENT;
         boolean aproximacaoCalibrada = Constants.Vision.APROXIMACAO_GAMEPIECE_HABILITADA
@@ -75,7 +116,17 @@ public class TrackGamepiece extends Command {
 
         Logger.recordOutput("Vision/Gamepiece/AreaPercent", area);
         Logger.recordOutput("Vision/Gamepiece/StopAreaPercent", stopArea);
+        Logger.recordOutput("Vision/Gamepiece/TargetTx", tx);
+        Logger.recordOutput("Vision/Gamepiece/TotalDetectadas", alvo.totalDetectadas());
+        Logger.recordOutput("Vision/Gamepiece/QtdEsquerda", alvo.qtdEsquerda());
+        Logger.recordOutput("Vision/Gamepiece/QtdDireita", alvo.qtdDireita());
+        Logger.recordOutput("Vision/Gamepiece/LadoEscolhido", alvo.ladoEscolhido().nome);
         SmartDashboard.putNumber("Gamepiece/AreaPercent", area);
+        SmartDashboard.putNumber("Gamepiece/TargetTx", tx);
+        SmartDashboard.putNumber("Gamepiece/TotalDetectadas", alvo.totalDetectadas());
+        SmartDashboard.putNumber("Gamepiece/QtdEsquerda", alvo.qtdEsquerda());
+        SmartDashboard.putNumber("Gamepiece/QtdDireita", alvo.qtdDireita());
+        SmartDashboard.putString("Gamepiece/LadoEscolhido", alvo.ladoEscolhido().nome);
 
         if (aproximacaoCalibrada && area >= stopArea) {
             parar("Area de parada atingida (~0.5 m)");
@@ -115,14 +166,176 @@ public class TrackGamepiece extends Command {
         return Double.isFinite(area) && area > 0.0 && area <= 100.0;
     }
 
+    /**
+     * Divide as bolinhas detectadas entre esquerda (tx < 0) e direita (tx >= 0),
+     * escolhe o lado com maior quantidade e retorna a maior bolinha (maior area) desse lado.
+     */
+    static AlvoSelecionado selecionarAlvo(
+        LimelightHelpers.RawDetection[] deteccoes,
+        double fallbackTx,
+        double fallbackArea,
+        double txAlvoGraus,
+        Lado ladoAnterior
+    ) {
+        int totalValidas = 0;
+        LimelightHelpers.RawDetection unicaValida = null;
+
+        if (deteccoes != null) {
+            for (var deteccao : deteccoes) {
+                if (deteccaoValida(deteccao)) {
+                    totalValidas++;
+                    unicaValida = deteccao;
+                }
+            }
+        }
+
+        if (totalValidas == 0) {
+            double txRel = fallbackTx - txAlvoGraus;
+            if (!Double.isFinite(txRel) || !areaValida(fallbackArea)) {
+                return null;
+            }
+            Lado lado = txRel < 0.0 ? Lado.ESQUERDA : Lado.DIREITA;
+            return new AlvoSelecionado(
+                txRel,
+                fallbackArea,
+                lado,
+                1,
+                lado == Lado.ESQUERDA ? 1 : 0,
+                lado == Lado.DIREITA ? 1 : 0
+            );
+        }
+
+        if (totalValidas == 1) {
+            double txRel = unicaValida.txnc - txAlvoGraus;
+            Lado lado = txRel < 0.0 ? Lado.ESQUERDA : Lado.DIREITA;
+            return new AlvoSelecionado(
+                txRel,
+                unicaValida.ta,
+                lado,
+                1,
+                lado == Lado.ESQUERDA ? 1 : 0,
+                lado == Lado.DIREITA ? 1 : 0
+            );
+        }
+
+        int qtdEsquerda = 0;
+        int qtdDireita = 0;
+        double areaTotalEsquerda = 0.0;
+        double areaTotalDireita = 0.0;
+        double maiorAreaEsquerda = -1.0;
+        double txMaiorEsquerda = 0.0;
+        double maiorAreaDireita = -1.0;
+        double txMaiorDireita = 0.0;
+
+        for (var deteccao : deteccoes) {
+            if (!deteccaoValida(deteccao)) {
+                continue;
+            }
+
+            double txRel = deteccao.txnc - txAlvoGraus;
+            if (pertenceAEsquerda(txRel, ladoAnterior)) {
+                qtdEsquerda++;
+                areaTotalEsquerda += deteccao.ta;
+                if (melhorAlvoNoLado(deteccao.ta, txRel, maiorAreaEsquerda, txMaiorEsquerda)) {
+                    maiorAreaEsquerda = deteccao.ta;
+                    txMaiorEsquerda = txRel;
+                }
+            } else {
+                qtdDireita++;
+                areaTotalDireita += deteccao.ta;
+                if (melhorAlvoNoLado(deteccao.ta, txRel, maiorAreaDireita, txMaiorDireita)) {
+                    maiorAreaDireita = deteccao.ta;
+                    txMaiorDireita = txRel;
+                }
+            }
+        }
+
+        Lado ladoVencedor = decidirLadoVencedor(
+            qtdEsquerda,
+            qtdDireita,
+            areaTotalEsquerda,
+            areaTotalDireita,
+            ladoAnterior
+        );
+
+        double txEscolhido = ladoVencedor == Lado.ESQUERDA ? txMaiorEsquerda : txMaiorDireita;
+        double areaEscolhida = ladoVencedor == Lado.ESQUERDA ? maiorAreaEsquerda : maiorAreaDireita;
+
+        return new AlvoSelecionado(
+            txEscolhido,
+            areaEscolhida,
+            ladoVencedor,
+            totalValidas,
+            qtdEsquerda,
+            qtdDireita
+        );
+    }
+
+    private static boolean deteccaoValida(LimelightHelpers.RawDetection deteccao) {
+        return deteccao != null && Double.isFinite(deteccao.txnc) && areaValida(deteccao.ta);
+    }
+
+    private static boolean pertenceAEsquerda(double txRel, Lado ladoAnterior) {
+        return switch (ladoAnterior) {
+            case ESQUERDA -> txRel <= HISTERESE_CENTRO_GRAUS;
+            case DIREITA -> txRel < -HISTERESE_CENTRO_GRAUS;
+            case NENHUM -> txRel < 0.0;
+        };
+    }
+
+    private static boolean melhorAlvoNoLado(
+        double novaArea,
+        double novoTx,
+        double melhorAreaAtual,
+        double melhorTxAtual
+    ) {
+        if (novaArea > melhorAreaAtual) {
+            return true;
+        }
+        return novaArea == melhorAreaAtual && Math.abs(novoTx) < Math.abs(melhorTxAtual);
+    }
+
+    private static Lado decidirLadoVencedor(
+        int qtdEsquerda,
+        int qtdDireita,
+        double areaTotalEsquerda,
+        double areaTotalDireita,
+        Lado ladoAnterior
+    ) {
+        if (qtdEsquerda > qtdDireita) {
+            return Lado.ESQUERDA;
+        }
+        if (qtdDireita > qtdEsquerda) {
+            return Lado.DIREITA;
+        }
+        if (ladoAnterior == Lado.ESQUERDA
+            && areaTotalDireita <= areaTotalEsquerda * FATOR_DESEMPATE_AREA) {
+            return Lado.ESQUERDA;
+        }
+        if (ladoAnterior == Lado.DIREITA
+            && areaTotalEsquerda <= areaTotalDireita * FATOR_DESEMPATE_AREA) {
+            return Lado.DIREITA;
+        }
+        return areaTotalEsquerda >= areaTotalDireita ? Lado.ESQUERDA : Lado.DIREITA;
+    }
+
     private void parar(String motivo) {
         swerve.stop();
         pid.reset();
+        ladoAtual = Lado.NENHUM;
         Logger.recordOutput("Vision/Gamepiece/State", motivo);
         Logger.recordOutput("Vision/Gamepiece/RequestedVx", 0.0);
         Logger.recordOutput("Vision/Gamepiece/RequestedVy", 0.0);
+        Logger.recordOutput("Vision/Gamepiece/TotalDetectadas", 0);
+        Logger.recordOutput("Vision/Gamepiece/QtdEsquerda", 0);
+        Logger.recordOutput("Vision/Gamepiece/QtdDireita", 0);
+        Logger.recordOutput("Vision/Gamepiece/LadoEscolhido", Lado.NENHUM.nome);
         SmartDashboard.putString("Gamepiece/Estado", motivo);
         SmartDashboard.putBoolean("Gamepiece/TemAlvo", false);
+        SmartDashboard.putNumber("Gamepiece/TotalDetectadas", 0);
+        SmartDashboard.putNumber("Gamepiece/QtdEsquerda", 0);
+        SmartDashboard.putNumber("Gamepiece/QtdDireita", 0);
+        SmartDashboard.putString("Gamepiece/LadoEscolhido", Lado.NENHUM.nome);
     }
 
     @Override

@@ -8,6 +8,7 @@ import edu.wpi.first.wpilibj.Timer;
 import edu.wpi.first.wpilibj.smartdashboard.SmartDashboard;
 import java.util.function.BooleanSupplier;
 import edu.wpi.first.wpilibj2.command.SubsystemBase;
+import frc.robot.LimelightHelpers;
 import frc.robot.sharks.Constants;
 import frc.robot.sharks.subsystems.swerve.Drive;
 
@@ -377,13 +378,50 @@ public class Vision extends SubsystemBase {
         && fieldLayout.getTagPose(inputs.aprilTagID).isPresent() && Double.isFinite(inputs.tx);
   }
 
-  /** Returns the horizontal target offset, in degrees. */
+  /** Returns the primary horizontal target offset, in degrees. */
   public double getTx() {
     return inputs.tx;
   }
 
   public double getGamepieceArea() {
     return inputs.areaGamepiece;
+  }
+
+  /** Returns all Neural Detector detections from the latest Game Piece frame. */
+  public LimelightHelpers.RawDetection[] getGamepieceDetections() {
+    if (!hasTarget()) {
+      return new LimelightHelpers.RawDetection[0];
+    }
+    return parseRawDetections(inputs.rawDetectionsGamepiece);
+  }
+
+  static LimelightHelpers.RawDetection[] parseRawDetections(double[] rawDetectionArray) {
+    final int valsPerEntry = 12;
+    if (rawDetectionArray == null
+        || rawDetectionArray.length == 0
+        || rawDetectionArray.length % valsPerEntry != 0) {
+      return new LimelightHelpers.RawDetection[0];
+    }
+    int numDetections = rawDetectionArray.length / valsPerEntry;
+    LimelightHelpers.RawDetection[] detections = new LimelightHelpers.RawDetection[numDetections];
+    for (int i = 0; i < numDetections; i++) {
+      int base = i * valsPerEntry;
+      detections[i] =
+          new LimelightHelpers.RawDetection(
+              (int) rawDetectionArray[base],
+              rawDetectionArray[base + 1],
+              rawDetectionArray[base + 2],
+              rawDetectionArray[base + 3],
+              rawDetectionArray[base + 4],
+              rawDetectionArray[base + 5],
+              rawDetectionArray[base + 6],
+              rawDetectionArray[base + 7],
+              rawDetectionArray[base + 8],
+              rawDetectionArray[base + 9],
+              rawDetectionArray[base + 10],
+              rawDetectionArray[base + 11]);
+    }
+    return detections;
   }
 
   /** Returns whether a valid Game Piece target is detected. */
@@ -398,6 +436,7 @@ public class Vision extends SubsystemBase {
     if (relocalizationPending) cancelRelocalization("CancelledGamepieceTracking");
     trackingGamepiece = true;
     inputs.temAlvoGamepiece = false;
+    inputs.rawDetectionsGamepiece = new double[0];
     io.definirPipeline(PIPELINE_GAMEPIECE);
   }
 

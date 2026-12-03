@@ -112,6 +112,7 @@ public class VisionIOSim implements VisionIO {
     inputs.pipelineAtual = pipeline;
     // Ainda não há modelo de detecção de peças na simulação.
     inputs.temAlvoGamepiece = false;
+    inputs.rawDetectionsGamepiece = new double[0];
     if (pipeline != 0) return;
 
     // Captura a pose agora e entrega o frame apenas após a latência simulada.

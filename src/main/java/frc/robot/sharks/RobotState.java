@@ -8,6 +8,15 @@ package frc.robot.sharks;
  */
 public final class RobotState {
 
+
+    public enum EstadosDoRobo {
+        TELEOPERADO,
+        AUTONOMO,
+        AUTOTRAVAMENTO,
+        PONTUANDO,
+        DEFENDENDO;
+    }
+
     /**
      * Elevator target positions in meters, relative to the fully retracted position.
      * L1-L4 are provisional visualization heights and require CAD calibration.
@@ -90,4 +99,5 @@ public final class RobotState {
     public double getAlturaCentralMetros() { return alturaCentralMetros; }
     public double getAlturaExternaMetros() { return alturaExternaMetros; }
     public double getAnguloIntakeRadianos() { return anguloIntakeRadianos; }
+
 }

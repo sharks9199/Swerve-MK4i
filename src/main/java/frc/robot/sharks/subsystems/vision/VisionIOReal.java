@@ -22,6 +22,8 @@ public class VisionIOReal implements VisionIO {
   private final DoubleArrayEntry megaTag2Entry = LimelightHelpers.getLimelightDoubleArrayEntry(
       Constants.Vision.NOME_LIMELIGHT, "botpose_orb_wpiblue");
   private final DoubleArraySubscriber targetEntry = table.getDoubleArrayTopic("t2d").subscribe(new double[0]);
+  private final DoubleArraySubscriber rawDetectionsEntry =
+      table.getDoubleArrayTopic("rawdetections").subscribe(new double[0]);
   private final NetworkTableEntry pipelineEntry = table.getEntry("getpipe");
   private final NetworkTableEntry heartbeat = table.getEntry("hb");
   private double ultimaTrocaPipeline = 0.0;
@@ -76,6 +78,12 @@ public class VisionIOReal implements VisionIO {
     inputs.temAlvoGamepiece = inputs.temAlvo && inputs.pipelineAtual == 1
         && Double.isFinite(inputs.tx) && Double.isFinite(inputs.areaGamepiece)
         && inputs.areaGamepiece > 0.0 && inputs.areaGamepiece <= 100.0;
+    var rawDetections = rawDetectionsEntry.getAtomic();
+    double rawDetectionsPublished = rawDetections.timestamp / 1_000_000.0;
+    boolean rawDetectionsFresh = inputs.temAlvoGamepiece
+        && rawDetectionsPublished > ultimaTrocaPipeline
+        && rawDetectionsPublished <= now + 0.10;
+    inputs.rawDetectionsGamepiece = rawDetectionsFresh ? rawDetections.value : new double[0];
 
     // Leitura atômica: valores e timestamp pertencem à mesma publicação NT.
     var mt1 = megaTag1Entry.getAtomic();

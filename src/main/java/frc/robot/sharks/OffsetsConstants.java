@@ -69,6 +69,6 @@ public final class OffsetsConstants {
 
 
 
-// Bruno  e JJ esteve aqui 27/11/2026 20:20
+// Bruno  e JJ esteve aqui 27/11/2026 20:20 - Não apagar
 
 
