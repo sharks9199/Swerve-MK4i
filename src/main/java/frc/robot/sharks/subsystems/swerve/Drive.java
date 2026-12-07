@@ -108,7 +108,6 @@ public class Drive extends SubsystemBase {
   private boolean modoLentoAtivo = true;
 
   private Rotation2d alvoHeadingAutonomo = null;
-  private Pose2d sctAutoTarget = null;
 
   private Consumer<Rotation2d> headingCorrectionListener = correcao -> {};
 
@@ -268,7 +267,6 @@ public class Drive extends SubsystemBase {
         pose -> {
 
           alvoHeadingAutonomo = pose.getRotation();
-          sctAutoTarget = pose;
           Logger.recordOutput("Autonomo/PoseAlvo", pose);
           arena.getObject("Alvo").setPose(pose);
         });
@@ -300,7 +298,6 @@ public class Drive extends SubsystemBase {
   public void limparAlvoAutonomo() {
     clearAutoFeedforward();
     alvoHeadingAutonomo = null;
-    sctAutoTarget = null;
     arena.getObject("Trajetoria").setPoses(java.util.List.of());
     arena.getObject("Alvo").setPoses(java.util.List.of());
   }
@@ -335,7 +332,6 @@ public class Drive extends SubsystemBase {
   /** Target for endpoint correction, using the same field overlay and heading telemetry. */
   public void publicarAlvoCorrecao(Pose2d pose) {
     alvoHeadingAutonomo = pose.getRotation();
-    sctAutoTarget = pose;
     Logger.recordOutput("Autonomo/PoseAlvo", pose);
     arena.getObject("Alvo").setPose(pose);
   }
@@ -488,17 +484,6 @@ public class Drive extends SubsystemBase {
       atualizarDashboardHeadingAutonomo();
     }
 
-    // Passive SCT monitoring: no modification to autonomous control.
-    boolean autoTargetValid = DriverStation.isAutonomousEnabled() && sctAutoTarget != null;
-    SmartDashboard.putBoolean("SCT/Auto/TargetValid", autoTargetValid);
-    if (autoTargetValid) {
-      double positionError = getPose().getTranslation().getDistance(sctAutoTarget.getTranslation());
-      double headingError = sctAutoTarget.getRotation().minus(getPose().getRotation()).getDegrees();
-      SmartDashboard.putNumber("SCT/Auto/PositionErrorM", positionError);
-      SmartDashboard.putNumber("SCT/Auto/HeadingErrorDeg", headingError);
-      Logger.recordOutput("SCT/Auto/PositionErrorM", positionError);
-      Logger.recordOutput("SCT/Auto/HeadingErrorDeg", headingError);
-    } else { SmartDashboard.putNumber("SCT/Auto/PositionErrorM",0); SmartDashboard.putNumber("SCT/Auto/HeadingErrorDeg",0); }
     gyroDisconnectedAlert.set(!gyroInputs.connected && Constants.MODO_ATUAL == Constants.Mode.REAL);
 
     Logger.recordOutput("Odometry/Robot", getPose());
@@ -790,7 +775,7 @@ public class Drive extends SubsystemBase {
     lastAutoOmega = 0.0;
   }
 
-  private void stopImmediately() {
+  public void stopImmediately() {
     resetVelocityLimiters();
     for (Module module : modules) module.stop();
     if (DriverStation.isAutonomous()) clearAutoFeedforward();
@@ -821,42 +806,12 @@ public class Drive extends SubsystemBase {
     }
   }
 
-  /** SCT is isolated from the competition controller. Hardware opt-in is compile-time. */
-  public boolean sctSensorsHealthy() { return java.util.Arrays.stream(modules).allMatch(Module::isHealthy); }
-
-  public boolean sctAllowed() {
-    return Constants.MODO_ATUAL != Constants.Mode.REPLAY
-        && (Constants.MODO_ATUAL == Constants.Mode.SIM || Constants.Seguranca.SCT_REAL_HABILITADO)
-        && DriverStation.isTestEnabled() && !DriverStation.isFMSAttached()
-        && sysIdDeadman.getAsBoolean() && !isSafetyBlocked() && !criticalSensorFault
-        && (Constants.MODO_ATUAL != Constants.Mode.REAL || (gyroInputs.connected && !gyroFallbackActive
-            && Timer.getFPGATimestamp() - lastOdometryTimestamp <= Constants.Seguranca.WATCHDOG_ODOMETRIA_S)) && powerFactor >= 0.99 && tipFactor >= 0.99
-        && java.util.Arrays.stream(modules).allMatch(Module::isHealthy);
-  }
-
-  public frc.robot.sharks.sct.core.SctMath.Reading[] sctRead(boolean steer) {
-    return java.util.Arrays.stream(modules).map(m -> m.sctReading(steer))
-        .toArray(frc.robot.sharks.sct.core.SctMath.Reading[]::new);
-  }
-
-  public void sctApply(double[] driveVolts, double[] turnVolts) {
-    if (!sctAllowed() || driveVolts.length != 4 || turnVolts.length != 4) { stopImmediately(); return; }
-    for (int i=0;i<4;i++) {
-      if (!Double.isFinite(driveVolts[i]) || !Double.isFinite(turnVolts[i])
-          || Math.abs(driveVolts[i]) > 3 || Math.abs(turnVolts[i]) > 2) { stopImmediately(); return; }
-    }
-    for (int i=0;i<4;i++) modules[i].sctVolts(driveVolts[i],turnVolts[i]);
-  }
-
-  public void sctStop() { stopImmediately(); }
-
   private java.util.function.BooleanSupplier sysIdDeadman = () -> false;
   public void setSysIdDeadman(java.util.function.BooleanSupplier deadman) { sysIdDeadman = deadman; }
 
   private boolean sysIdAllowed() {
     return Constants.Seguranca.SYSID_HABILITADO && DriverStation.isTestEnabled()
         && !DriverStation.isFMSAttached() && Constants.MODO_ATUAL != Constants.Mode.REPLAY
-        && (Constants.MODO_ATUAL == Constants.Mode.SIM || Constants.Seguranca.SCT_REAL_HABILITADO)
         && sysIdDeadman.getAsBoolean() && !isSafetyBlocked() && !criticalSensorFault
         && (Constants.MODO_ATUAL != Constants.Mode.REAL || (gyroInputs.connected && !gyroFallbackActive
             && Timer.getFPGATimestamp() - lastOdometryTimestamp <= Constants.Seguranca.WATCHDOG_ODOMETRIA_S)) && powerFactor >= 0.99 && tipFactor >= 0.99;

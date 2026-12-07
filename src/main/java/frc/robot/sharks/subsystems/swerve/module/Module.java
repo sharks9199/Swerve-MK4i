@@ -121,17 +121,6 @@ public class Module {
         .linearVelocity(edu.wpi.first.units.Units.MetersPerSecond.of(getVelocityMetersPerSec()));
   }
 
-  public frc.robot.sharks.sct.core.SctMath.Reading sctReading(boolean steer) {
-    return steer ? new frc.robot.sharks.sct.core.SctMath.Reading(getAngle().getRotations(),
-        inputs.turnVelocityRadPerSec / (2*Math.PI), inputs.turnAppliedVolts, inputs.turnCurrentAmps)
-        : new frc.robot.sharks.sct.core.SctMath.Reading(inputs.drivePositionRad / (2*Math.PI),
-        inputs.driveVelocityRadPerSec / (2*Math.PI), inputs.driveAppliedVolts, inputs.driveCurrentAmps);
-  }
-
-  public void sctVolts(double drive, double turn) {
-    io.setSctDriveVolts(drive); io.setSctTurnVolts(turn);
-  }
-
   /** Stops both motors (open loop, zero output). */
   public void stop() {
     io.setDriveOpenLoop(0.0);
@@ -139,7 +128,7 @@ public class Module {
   }
 
   /** Returns the current turn angle of the module. */
-  /** Instantaneous signal health, used by strict SCT and the drive fault policy. */
+  /** Instantaneous signal health, used by the drive fault policy. */
   public boolean isHealthy() {
     return inputs.driveConnected && inputs.turnConnected && inputs.turnEncoderConnected && hasFiniteFeedback();
   }

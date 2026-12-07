@@ -141,6 +141,7 @@ public class Vision extends SubsystemBase {
     boolean mt1Heading = mt1.equals("None") && trustedMt1Heading();
     if (VisionFusionPolicy.preferMegaTag1(mt1.equals("None"), mt1Close, mt1Heading, mt2.equals("None"))) {
       int tags = inputs.quantidadeTagsMegaTag1;
+      @SuppressWarnings("unused")
       double distance = inputs.distanciaMediaTagsMegaTag1;
       double sigmaXY = mt1Close
           ? (tags >= 2 ? Constants.Vision.FUSAO_DIRETA_XY_MULTIPLAS_TAGS_M

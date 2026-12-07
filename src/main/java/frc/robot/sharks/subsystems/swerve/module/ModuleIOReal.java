@@ -265,9 +265,6 @@ public class ModuleIOReal implements ModuleIO {
     turnPositionQueue.clear();
   }
 
-  @Override public void setSctDriveVolts(double volts) { driveTalon.setControl(voltageRequest.withOutput(volts)); }
-  @Override public void setSctTurnVolts(double volts) { turnTalon.setControl(voltageRequest.withOutput(volts)); }
-
   @Override
   public void setDriveOpenLoop(double output) {
     driveTalon.setControl(

@@ -423,8 +423,6 @@ public final class Constants {
     public static final double INCLINACAO_PARADA_GRAUS = 18.0;
     // SysId somente em TEST, com supervisao e area livre; habilitar apos revisao.
     public static final boolean SYSID_HABILITADO = false;
-    // SCT real exige revisao, bancada/area isolada e autorizacao fisica LB+RB.
-    public static final boolean SCT_REAL_HABILITADO = false;
     // Alinhamento apenas angular, sem aproximacao automatica.
     public static final double ALINHAMENTO_KP = 0.05;
     public static final double ALINHAMENTO_MAX_RAD_S = 0.8;

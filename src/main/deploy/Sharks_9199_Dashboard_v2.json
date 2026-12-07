@@ -1,0 +1,734 @@
+{
+  "version": 1.0,
+  "grid_size": 128,
+  "tabs": [
+    {
+      "name": "Teleoperado",
+      "grid_layout": {
+        "layouts": [],
+        "containers": [
+          {
+            "title": "Tempo de partida",
+            "x": 0.0,
+            "y": 0.0,
+            "width": 256.0,
+            "height": 128.0,
+            "type": "Match Time",
+            "properties": {
+              "topic": "/SmartDashboard/Sharks/TempoPartida",
+              "period": 0.1,
+              "data_type": "double",
+              "time_display_mode": "Minutes and Seconds",
+              "red_start_time": 15,
+              "yellow_start_time": 30
+            }
+          },
+          {
+            "title": "Bateria (V)",
+            "x": 256.0,
+            "y": 0.0,
+            "width": 256.0,
+            "height": 128.0,
+            "type": "Voltage View",
+            "properties": {
+              "topic": "/SmartDashboard/Sharks/BateriaVolts",
+              "period": 0.1,
+              "data_type": "double",
+              "min_value": 6.0,
+              "max_value": 13.0,
+              "divisions": 7
+            }
+          },
+          {
+            "title": "Modo do robô",
+            "x": 512.0,
+            "y": 0.0,
+            "width": 256.0,
+            "height": 128.0,
+            "type": "Large Text Display",
+            "properties": {
+              "topic": "/SmartDashboard/Sharks/Modo",
+              "period": 0.1,
+              "data_type": "string"
+            }
+          },
+          {
+            "title": "Modo lento",
+            "x": 768.0,
+            "y": 0.0,
+            "width": 256.0,
+            "height": 128.0,
+            "type": "Boolean Box",
+            "properties": {
+              "topic": "/SmartDashboard/Drive/ModoLentoAtivo",
+              "period": 0.1,
+              "data_type": "boolean",
+              "true_color": 4293304892,
+              "false_color": 4283457136,
+              "true_icon": "None",
+              "false_icon": "None"
+            }
+          },
+          {
+            "title": "Heading ativo",
+            "x": 1024.0,
+            "y": 0.0,
+            "width": 256.0,
+            "height": 128.0,
+            "type": "Boolean Box",
+            "properties": {
+              "topic": "/SmartDashboard/HeadingTuning/Active",
+              "period": 0.1,
+              "data_type": "boolean",
+              "true_color": 4281519465,
+              "false_color": 4280459371,
+              "true_icon": "None",
+              "false_icon": "None"
+            }
+          },
+          {
+            "title": "Falha crítica | Drive",
+            "x": 1280.0,
+            "y": 0.0,
+            "width": 256.0,
+            "height": 128.0,
+            "type": "Boolean Box",
+            "properties": {
+              "topic": "/AdvantageKit/RealOutputs/Drive/CriticalSensorFault",
+              "period": 0.1,
+              "data_type": "boolean",
+              "true_color": 4292559180,
+              "false_color": 4280459371,
+              "true_icon": "None",
+              "false_icon": "None"
+            }
+          },
+          {
+            "title": "SHARKS 9199 | FIELD 2D",
+            "x": 0.0,
+            "y": 128.0,
+            "width": 768.0,
+            "height": 384.0,
+            "type": "Field",
+            "properties": {
+              "topic": "/SmartDashboard/Arena",
+              "period": 0.06,
+              "field_game": "Rebuilt",
+              "robot_width": 0.86,
+              "robot_length": 0.86,
+              "show_other_objects": true,
+              "show_trajectories": true,
+              "field_rotation": 0.0,
+              "robot_color": 4278236632,
+              "trajectory_color": 4294362195,
+              "show_robot_outside_widget": true
+            }
+          },
+          {
+            "title": "Limelight | Câmera",
+            "x": 768.0,
+            "y": 128.0,
+            "width": 512.0,
+            "height": 384.0,
+            "type": "Camera Stream",
+            "properties": {
+              "topic": "/CameraPublisher/limelight",
+              "period": 0.1,
+              "compression": -1,
+              "fps": -1,
+              "resolution_width": -1,
+              "resolution_height": -1
+            }
+          },
+          {
+            "title": "Velocidade (m/s)",
+            "x": 1280.0,
+            "y": 128.0,
+            "width": 256.0,
+            "height": 128.0,
+            "type": "Large Text Display",
+            "properties": {
+              "topic": "/SmartDashboard/Sharks/VelocidadeRealMps",
+              "period": 0.1,
+              "data_type": "double"
+            }
+          },
+          {
+            "title": "Heading (°)",
+            "x": 1280.0,
+            "y": 256.0,
+            "width": 256.0,
+            "height": 128.0,
+            "type": "Large Text Display",
+            "properties": {
+              "topic": "/SmartDashboard/Sharks/HeadingGraus",
+              "period": 0.1,
+              "data_type": "double"
+            }
+          },
+          {
+            "title": "Alvo Gamepiece",
+            "x": 1280.0,
+            "y": 384.0,
+            "width": 256.0,
+            "height": 128.0,
+            "type": "Boolean Box",
+            "properties": {
+              "topic": "/SmartDashboard/Gamepiece/TemAlvo",
+              "period": 0.1,
+              "data_type": "boolean",
+              "true_color": 4281519465,
+              "false_color": 4280459371,
+              "true_icon": "None",
+              "false_icon": "None"
+            }
+          },
+          {
+            "title": "Estado Gamepiece",
+            "x": 0.0,
+            "y": 512.0,
+            "width": 256.0,
+            "height": 128.0,
+            "type": "Large Text Display",
+            "properties": {
+              "topic": "/SmartDashboard/Gamepiece/Estado",
+              "period": 0.1,
+              "data_type": "string"
+            }
+          },
+          {
+            "title": "TX Gamepiece (°)",
+            "x": 256.0,
+            "y": 512.0,
+            "width": 256.0,
+            "height": 128.0,
+            "type": "Large Text Display",
+            "properties": {
+              "topic": "/SmartDashboard/Gamepiece/TargetTx",
+              "period": 0.1,
+              "data_type": "double"
+            }
+          },
+          {
+            "title": "Visão aceita",
+            "x": 512.0,
+            "y": 512.0,
+            "width": 256.0,
+            "height": 128.0,
+            "type": "Boolean Box",
+            "properties": {
+              "topic": "/SmartDashboard/Vision/Accepted",
+              "period": 0.1,
+              "data_type": "boolean",
+              "true_color": 4281519465,
+              "false_color": 4280459371,
+              "true_icon": "None",
+              "false_icon": "None"
+            }
+          },
+          {
+            "title": "Fonte da visão",
+            "x": 768.0,
+            "y": 512.0,
+            "width": 256.0,
+            "height": 128.0,
+            "type": "Large Text Display",
+            "properties": {
+              "topic": "/SmartDashboard/Vision/AcceptedSource",
+              "period": 0.1,
+              "data_type": "string"
+            }
+          },
+          {
+            "title": "Controle conectado",
+            "x": 1024.0,
+            "y": 512.0,
+            "width": 256.0,
+            "height": 128.0,
+            "type": "Boolean Box",
+            "properties": {
+              "topic": "/SmartDashboard/Drive/DriverConnected",
+              "period": 0.1,
+              "data_type": "boolean",
+              "true_color": 4281519465,
+              "false_color": 4292559180,
+              "true_icon": "None",
+              "false_icon": "None"
+            }
+          },
+          {
+            "title": "Swerve bloqueado",
+            "x": 1280.0,
+            "y": 512.0,
+            "width": 256.0,
+            "height": 128.0,
+            "type": "Boolean Box",
+            "properties": {
+              "topic": "/SmartDashboard/Drive/SafetyBlocked",
+              "period": 0.1,
+              "data_type": "boolean",
+              "true_color": 4292559180,
+              "false_color": 4280459371,
+              "true_icon": "None",
+              "false_icon": "None"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "Autônomo",
+      "grid_layout": {
+        "layouts": [],
+        "containers": [
+          {
+            "title": "Escolher autônomo",
+            "x": 0.0,
+            "y": 0.0,
+            "width": 384.0,
+            "height": 128.0,
+            "type": "ComboBox Chooser",
+            "properties": {
+              "topic": "/SmartDashboard/Autonomo/Seletor",
+              "period": 0.1,
+              "sort_options": false
+            }
+          },
+          {
+            "title": "Status autônomo",
+            "x": 384.0,
+            "y": 0.0,
+            "width": 256.0,
+            "height": 128.0,
+            "type": "Large Text Display",
+            "properties": {
+              "topic": "/SmartDashboard/Autonomo/Status",
+              "period": 0.1,
+              "data_type": "string"
+            }
+          },
+          {
+            "title": "Auto em execução",
+            "x": 640.0,
+            "y": 0.0,
+            "width": 256.0,
+            "height": 128.0,
+            "type": "Boolean Box",
+            "properties": {
+              "topic": "/SmartDashboard/Sharks/AutoEmExecucao",
+              "period": 0.1,
+              "data_type": "boolean",
+              "true_color": 4281519465,
+              "false_color": 4280459371,
+              "true_icon": "None",
+              "false_icon": "None"
+            }
+          },
+          {
+            "title": "Tempo de partida",
+            "x": 896.0,
+            "y": 0.0,
+            "width": 256.0,
+            "height": 128.0,
+            "type": "Match Time",
+            "properties": {
+              "topic": "/SmartDashboard/Sharks/TempoPartida",
+              "period": 0.1,
+              "data_type": "double",
+              "time_display_mode": "Minutes and Seconds",
+              "red_start_time": 15,
+              "yellow_start_time": 30
+            }
+          },
+          {
+            "title": "Bateria (V)",
+            "x": 1152.0,
+            "y": 0.0,
+            "width": 256.0,
+            "height": 128.0,
+            "type": "Voltage View",
+            "properties": {
+              "topic": "/SmartDashboard/Sharks/BateriaVolts",
+              "period": 0.1,
+              "data_type": "double",
+              "min_value": 6.0,
+              "max_value": 13.0,
+              "divisions": 7
+            }
+          },
+          {
+            "title": "Falha crítica",
+            "x": 1408.0,
+            "y": 0.0,
+            "width": 128.0,
+            "height": 128.0,
+            "type": "Boolean Box",
+            "properties": {
+              "topic": "/AdvantageKit/RealOutputs/Drive/CriticalSensorFault",
+              "period": 0.1,
+              "data_type": "boolean",
+              "true_color": 4292559180,
+              "false_color": 4280459371,
+              "true_icon": "None",
+              "false_icon": "None"
+            }
+          },
+          {
+            "title": "SHARKS 9199 | FIELD 2D",
+            "x": 0.0,
+            "y": 128.0,
+            "width": 768.0,
+            "height": 384.0,
+            "type": "Field",
+            "properties": {
+              "topic": "/SmartDashboard/Arena",
+              "period": 0.06,
+              "field_game": "Rebuilt",
+              "robot_width": 0.86,
+              "robot_length": 0.86,
+              "show_other_objects": true,
+              "show_trajectories": true,
+              "field_rotation": 0.0,
+              "robot_color": 4278236632,
+              "trajectory_color": 4294362195,
+              "show_robot_outside_widget": true
+            }
+          },
+          {
+            "title": "Limelight | Câmera",
+            "x": 768.0,
+            "y": 128.0,
+            "width": 512.0,
+            "height": 384.0,
+            "type": "Camera Stream",
+            "properties": {
+              "topic": "/CameraPublisher/limelight",
+              "period": 0.1,
+              "compression": -1,
+              "fps": -1,
+              "resolution_width": -1,
+              "resolution_height": -1
+            }
+          },
+          {
+            "title": "Pose X (m)",
+            "x": 1280.0,
+            "y": 128.0,
+            "width": 256.0,
+            "height": 128.0,
+            "type": "Large Text Display",
+            "properties": {
+              "topic": "/AdvantageKit/RealOutputs/Drive/Diagnostic/PoseX",
+              "period": 0.1,
+              "data_type": "double"
+            }
+          },
+          {
+            "title": "Pose Y (m)",
+            "x": 1280.0,
+            "y": 256.0,
+            "width": 256.0,
+            "height": 128.0,
+            "type": "Large Text Display",
+            "properties": {
+              "topic": "/AdvantageKit/RealOutputs/Drive/Diagnostic/PoseY",
+              "period": 0.1,
+              "data_type": "double"
+            }
+          },
+          {
+            "title": "Heading (°)",
+            "x": 1280.0,
+            "y": 384.0,
+            "width": 256.0,
+            "height": 128.0,
+            "type": "Large Text Display",
+            "properties": {
+              "topic": "/SmartDashboard/Sharks/HeadingGraus",
+              "period": 0.1,
+              "data_type": "double"
+            }
+          },
+          {
+            "title": "Heading alvo (°)",
+            "x": 0.0,
+            "y": 512.0,
+            "width": 256.0,
+            "height": 128.0,
+            "type": "Large Text Display",
+            "properties": {
+              "topic": "/SmartDashboard/HeadingTuning/TargetHeadingDeg",
+              "period": 0.1,
+              "data_type": "double"
+            }
+          },
+          {
+            "title": "Erro heading (°)",
+            "x": 256.0,
+            "y": 512.0,
+            "width": 256.0,
+            "height": 128.0,
+            "type": "Large Text Display",
+            "properties": {
+              "topic": "/SmartDashboard/HeadingTuning/ErrorDeg",
+              "period": 0.1,
+              "data_type": "double"
+            }
+          },
+          {
+            "title": "Erro correção (m)",
+            "x": 512.0,
+            "y": 512.0,
+            "width": 256.0,
+            "height": 128.0,
+            "type": "Large Text Display",
+            "properties": {
+              "topic": "/SmartDashboard/Autonomo/Correcao/ErroPosicaoM",
+              "period": 0.1,
+              "data_type": "double"
+            }
+          },
+          {
+            "title": "Tags MT2",
+            "x": 768.0,
+            "y": 512.0,
+            "width": 256.0,
+            "height": 128.0,
+            "type": "Large Text Display",
+            "properties": {
+              "topic": "/AdvantageKit/RealOutputs/Vision/MegaTag2/TagCount",
+              "period": 0.1,
+              "data_type": "double"
+            }
+          },
+          {
+            "title": "Navgrid OK",
+            "x": 1024.0,
+            "y": 512.0,
+            "width": 256.0,
+            "height": 128.0,
+            "type": "Boolean Box",
+            "properties": {
+              "topic": "/SmartDashboard/Autonomo/NavgridDimensoesCompativeis",
+              "period": 0.1,
+              "data_type": "boolean",
+              "true_color": 4281519465,
+              "false_color": 4292559180,
+              "true_icon": "None",
+              "false_icon": "None"
+            }
+          },
+          {
+            "title": "Visão aceita",
+            "x": 1280.0,
+            "y": 512.0,
+            "width": 256.0,
+            "height": 128.0,
+            "type": "Boolean Box",
+            "properties": {
+              "topic": "/SmartDashboard/Vision/Accepted",
+              "period": 0.1,
+              "data_type": "boolean",
+              "true_color": 4281519465,
+              "false_color": 4280459371,
+              "true_icon": "None",
+              "false_icon": "None"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "Diagnóstico & Swerve",
+      "grid_layout": {
+        "layouts": [],
+        "containers": [
+          {
+            "title": "Swerve | Módulos",
+            "x": 0.0,
+            "y": 0.0,
+            "width": 384.0,
+            "height": 384.0,
+            "type": "SwerveDrive",
+            "properties": {
+              "topic": "/SmartDashboard/Sharks/Swerve",
+              "period": 0.06,
+              "show_labels": true
+            }
+          },
+          {
+            "title": "Velocidade do chassi (m/s)",
+            "x": 384.0,
+            "y": 0.0,
+            "width": 512.0,
+            "height": 256.0,
+            "type": "Graph",
+            "properties": {
+              "topic": "/SmartDashboard/Sharks/VelocidadeRealMps",
+              "period": 0.06,
+              "data_type": "double"
+            }
+          },
+          {
+            "title": "Erro do Heading (°)",
+            "x": 896.0,
+            "y": 0.0,
+            "width": 512.0,
+            "height": 256.0,
+            "type": "Graph",
+            "properties": {
+              "topic": "/SmartDashboard/HeadingTuning/ErrorDeg",
+              "period": 0.06,
+              "data_type": "double"
+            }
+          },
+          {
+            "title": "Bateria (V)",
+            "x": 384.0,
+            "y": 256.0,
+            "width": 256.0,
+            "height": 128.0,
+            "type": "Voltage View",
+            "properties": {
+              "topic": "/SmartDashboard/Sharks/BateriaVolts",
+              "period": 0.1,
+              "data_type": "double",
+              "min_value": 6.0,
+              "max_value": 13.0,
+              "divisions": 7
+            }
+          },
+          {
+            "title": "Gyro conectado",
+            "x": 640.0,
+            "y": 256.0,
+            "width": 256.0,
+            "height": 128.0,
+            "type": "Boolean Box",
+            "properties": {
+              "topic": "/AdvantageKit/Drive/Gyro/Connected",
+              "period": 0.1,
+              "data_type": "boolean",
+              "true_color": 4281519465,
+              "false_color": 4292559180,
+              "true_icon": "None",
+              "false_icon": "None"
+            }
+          },
+          {
+            "title": "Falha CAN / sensores",
+            "x": 896.0,
+            "y": 256.0,
+            "width": 256.0,
+            "height": 128.0,
+            "type": "Boolean Box",
+            "properties": {
+              "topic": "/SmartDashboard/Drive/FalhaSensoresCAN",
+              "period": 0.1,
+              "data_type": "boolean",
+              "true_color": 4292559180,
+              "false_color": 4280459371,
+              "true_icon": "None",
+              "false_icon": "None"
+            }
+          },
+          {
+            "title": "Motivo do bloqueio",
+            "x": 1152.0,
+            "y": 256.0,
+            "width": 256.0,
+            "height": 128.0,
+            "type": "Large Text Display",
+            "properties": {
+              "topic": "/SmartDashboard/Drive/MotivoBloqueio",
+              "period": 0.1,
+              "data_type": "string"
+            }
+          },
+          {
+            "title": "FL | Corrente drive (A)",
+            "x": 0.0,
+            "y": 384.0,
+            "width": 256.0,
+            "height": 128.0,
+            "type": "Large Text Display",
+            "properties": {
+              "topic": "/AdvantageKit/Drive/Module0/DriveCurrentAmps",
+              "period": 0.1,
+              "data_type": "double"
+            }
+          },
+          {
+            "title": "FR | Corrente drive (A)",
+            "x": 256.0,
+            "y": 384.0,
+            "width": 256.0,
+            "height": 128.0,
+            "type": "Large Text Display",
+            "properties": {
+              "topic": "/AdvantageKit/Drive/Module1/DriveCurrentAmps",
+              "period": 0.1,
+              "data_type": "double"
+            }
+          },
+          {
+            "title": "BL | Corrente drive (A)",
+            "x": 512.0,
+            "y": 384.0,
+            "width": 256.0,
+            "height": 128.0,
+            "type": "Large Text Display",
+            "properties": {
+              "topic": "/AdvantageKit/Drive/Module2/DriveCurrentAmps",
+              "period": 0.1,
+              "data_type": "double"
+            }
+          },
+          {
+            "title": "BR | Corrente drive (A)",
+            "x": 768.0,
+            "y": 384.0,
+            "width": 256.0,
+            "height": 128.0,
+            "type": "Large Text Display",
+            "properties": {
+              "topic": "/AdvantageKit/Drive/Module3/DriveCurrentAmps",
+              "period": 0.1,
+              "data_type": "double"
+            }
+          },
+          {
+            "title": "Amostras odometria",
+            "x": 1024.0,
+            "y": 384.0,
+            "width": 256.0,
+            "height": 128.0,
+            "type": "Large Text Display",
+            "properties": {
+              "topic": "/AdvantageKit/RealOutputs/Odometry/SampleCount",
+              "period": 0.1,
+              "data_type": "double"
+            }
+          },
+          {
+            "title": "Bateria baixa",
+            "x": 1280.0,
+            "y": 384.0,
+            "width": 128.0,
+            "height": 128.0,
+            "type": "Boolean Box",
+            "properties": {
+              "topic": "/SmartDashboard/Drive/LowBatteryFault",
+              "period": 0.1,
+              "data_type": "boolean",
+              "true_color": 4292559180,
+              "false_color": 4280459371,
+              "true_icon": "None",
+              "false_icon": "None"
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

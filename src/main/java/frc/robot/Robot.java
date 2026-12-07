@@ -61,7 +61,6 @@ import static edu.wpi.first.units.Units.Seconds;
     public void robotPeriodic() {
       CommandScheduler.getInstance().run();
       m_robotContainer.atualizarRearmeSeguranca();
-      m_robotContainer.atualizarSCT();
       if (DriverStation.isAutonomousEnabled() && autoActive && m_autonomousCommand != null) {
         if (m_robotContainer.isDriveSafetyBlocked()) {
           m_autonomousCommand.cancel();
@@ -92,7 +91,7 @@ import static edu.wpi.first.units.Units.Seconds;
     }
 
     @Override
-    public void disabledInit() { m_robotContainer.cancelarSCT(); autoActive = false; }
+    public void disabledInit() { autoActive = false; }
 
     @Override
     public void disabledPeriodic() {}
@@ -103,7 +102,6 @@ import static edu.wpi.first.units.Units.Seconds;
     /** Schedules the autonomous command selected on the dashboard, if any. */
     @Override
     public void autonomousInit() {
-      m_robotContainer.cancelarSCT();
       m_robotContainer.aoIniciarAutonomo();
       m_autonomousCommand = m_robotContainer.getAutonomousCommand();
 
@@ -130,7 +128,6 @@ import static edu.wpi.first.units.Units.Seconds;
     /** Cancels the autonomous command so that the driver takes over immediately. */
     @Override
     public void teleopInit() {
-      m_robotContainer.cancelarSCT();
       if (m_autonomousCommand != null) {
         m_autonomousCommand.cancel();
       }
@@ -152,6 +149,6 @@ import static edu.wpi.first.units.Units.Seconds;
     public void testPeriodic() {}
 
     @Override
-    public void testExit() { m_robotContainer.cancelarSCT(); }
+    public void testExit() {}
 
   }

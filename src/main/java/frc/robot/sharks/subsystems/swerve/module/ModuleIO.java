@@ -43,10 +43,6 @@ public interface ModuleIO {
   /** Runs the turn motor in open loop (volts or amps, depending on the configured output). */
   public default void setTurnOpenLoop(double output) {}
 
-  /** SCT voltage-only hooks. Replay/default implementation has no actuator. */
-  default void setSctDriveVolts(double volts) {}
-  default void setSctTurnVolts(double volts) {}
-
   /** Runs the drive motor in closed-loop velocity control, in rad/s. */
   public default void setDriveVelocity(double velocityRadPerSec) {}
 

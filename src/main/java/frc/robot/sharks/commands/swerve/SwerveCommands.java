@@ -32,8 +32,8 @@ public final class SwerveCommands {
    * <ul>
    *   <li>Translation input is shaped by a {@link SnapController} and rate-limited centrally by Drive.
    *   <li>Manual rotation input has priority and disables heading hold.
-   *   <li>Heading hold is opt-in while R3 is held and manual rotation is neutral.
-   *   <li>Releasing R3 disables heading hold.
+   *   <li>Heading hold is active while {@code holdHeading} returns true and manual rotation is neutral.
+   *   <li>When {@code holdHeading} returns false, heading hold is disabled.
    * </ul>
    *
    * @param drive the drive subsystem
@@ -71,7 +71,7 @@ public final class SwerveCommands {
                 omegaLimiter.reset(0.0);
                 SmartDashboard.putBoolean("HeadingTuning/Active", false);
                 SmartDashboard.putBoolean("HeadingTuning/Requested", false);
-                drive.sctStop(); // no steering hold outside Teleop or with invalid controls
+                drive.stopImmediately(); // no steering hold outside Teleop or with invalid controls
                 return;
               }
 
@@ -86,7 +86,7 @@ public final class SwerveCommands {
                 omegaLimiter.reset(0.0);
                 SmartDashboard.putBoolean("HeadingTuning/Active", false);
                 SmartDashboard.putBoolean("HeadingTuning/Requested", false);
-                drive.sctStop();
+                drive.stopImmediately();
                 return;
               }
               inputProcessor.atualizarTuning();

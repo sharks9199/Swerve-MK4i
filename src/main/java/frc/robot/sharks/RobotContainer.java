@@ -11,6 +11,7 @@ import edu.wpi.first.wpilibj.smartdashboard.SmartDashboard;
 import edu.wpi.first.wpilibj2.command.Command;
 import edu.wpi.first.wpilibj2.command.Commands;
 import edu.wpi.first.wpilibj2.command.button.Trigger;
+import java.util.Set;
 import frc.robot.sharks.commands.swerve.SwerveCommands;
 import frc.robot.sharks.commands.swerve.TrackGamepiece;
 import frc.robot.sharks.simulation.RobotComponents;
@@ -22,41 +23,41 @@ import frc.robot.sharks.subsystems.vision.VisionIOReal;
 import frc.robot.sharks.subsystems.vision.VisionIOSim;
 
 /**
- * <p>As poses de elevador e intake publicadas por {@code RobotComponents} 
+ * <p>
+ * As poses de elevador e intake publicadas por {@code RobotComponents}
  */
 public class RobotContainer {
 
     private final Drive swerve = Drive.criarSwerve();
     private final HeadingController headingController = new HeadingController();
+    private boolean headingHoldAtivo = false;
 
     private final Vision vision = new Vision(
-        swerve,
-        switch (Constants.MODO_ATUAL) {
-            case REAL -> new VisionIOReal();
-            case SIM -> new VisionIOSim(swerve::getSimulatedGroundTruthPose);
-            case REPLAY -> new VisionIO() {};
-        }
-    );
+            swerve,
+            switch (Constants.MODO_ATUAL) {
+                case REAL -> new VisionIOReal();
+                case SIM -> new VisionIOSim(swerve::getSimulatedGroundTruthPose);
+                case REPLAY -> new VisionIO() {
+                };
+            });
 
     private final TrackGamepiece trackgamepiece = new TrackGamepiece(swerve, vision);
 
-    private final XboxController driverController =
-        new XboxController(Constants.Controles.PORTA_DRIVER);
+    private final XboxController driverController = new XboxController(Constants.Controles.PORTA_DRIVER);
 
     private final SendableChooser<Command> meuSeletorAuto;
-    private final frc.robot.sharks.sct.SCT sct;
 
     public RobotContainer() {
-        // O Heading Controller da Sharks pertence exclusivamente ao teleop.
         swerve.setHeadingCorrectionListener(correcao -> {
             if (DriverStation.isTeleopEnabled()) {
-                headingController.aplicarCorrecaoReferencia(correcao, swerve.getHeading(), swerve.getYawVelocityRadPerSec());
+                headingController.aplicarCorrecaoReferencia(correcao, swerve.getHeading(),
+                        swerve.getYawVelocityRadPerSec());
             }
         });
 
         vision.setRelocalizationPermission(() -> sticksNeutral()
-            && !driverController.getRightBumperButton()
-            && !driverController.getYButton() && !driverController.getLeftStickButton());
+                && !driverController.getRightBumperButton()
+                && !driverController.getYButton() && !driverController.getLeftStickButton());
 
         configureNamedCommands();
         meuSeletorAuto = doAutoSelector();
@@ -65,9 +66,7 @@ public class RobotContainer {
         configureBindings();
         configureButtons();
         swerve.setSysIdDeadman(() -> sticksNeutral() && driverController.getLeftBumperButton()
-            && driverController.getRightBumperButton());
-        sct = new frc.robot.sharks.sct.SCT(swerve, () -> sticksNeutral()
-            && driverController.getLeftBumperButton() && driverController.getRightBumperButton());
+                && driverController.getRightBumperButton());
         SmartDashboard.putData("SysId/QuasistaticForward", swerve.sysId(false, SysIdRoutine.Direction.kForward));
         SmartDashboard.putData("SysId/QuasistaticReverse", swerve.sysId(false, SysIdRoutine.Direction.kReverse));
         SmartDashboard.putData("SysId/DynamicForward", swerve.sysId(true, SysIdRoutine.Direction.kForward));
@@ -82,8 +81,7 @@ public class RobotContainer {
                 () -> -driverController.getLeftY(),
                 () -> -driverController.getLeftX(),
                 () -> -driverController.getRightX(),
-                driverController::getRightStickButton
-            );
+                () -> headingHoldAtivo);
         driveCommand.setName("SwerveTeleop");
         swerve.setDefaultCommand(driveCommand);
     }
@@ -94,29 +92,44 @@ public class RobotContainer {
      */
     public void configureButtons() {
         new Trigger(() -> DriverStation.isTeleopEnabled() && driverController.getStartButton())
-            .onTrue(Commands.runOnce(this::zerarGuinada));
+                .onTrue(Commands.runOnce(this::zerarGuinada));
 
         // A: alterna entre 2.50 m/s (lento) e 4.30 m/s (rapido), um toque por vez.
         new Trigger(() -> DriverStation.isTeleopEnabled()
                 && DriverStation.isJoystickConnected(Constants.Controles.PORTA_DRIVER)
                 && driverController.getAButton())
-            .onTrue(Commands.runOnce(swerve::alternarModoLento));
+                .onTrue(Commands.runOnce(swerve::alternarModoLento));
+
+        // R3: alterna (ativa/desativa) o HeadingController com um toque por vez.
+        new Trigger(() -> DriverStation.isTeleopEnabled()
+                && DriverStation.isJoystickConnected(Constants.Controles.PORTA_DRIVER)
+                && driverController.getRightStickButton())
+                .onTrue(Commands.runOnce(() -> headingHoldAtivo = !headingHoldAtivo));
+
+        new Trigger(() -> !DriverStation.isTeleopEnabled())
+                .onTrue(Commands.runOnce(() -> headingHoldAtivo = false).ignoringDisable(true));
 
         new Trigger(() -> DriverStation.isTeleopEnabled() && driverController.getBackButton())
-            .onTrue(Commands.runOnce(() -> swerve.rearmSafety(sticksNeutral()
-                && !driverController.getYButton() && !driverController.getLeftStickButton()
-                && !driverController.getRightBumperButton())));
+                .onTrue(Commands.runOnce(() -> swerve.rearmSafety(sticksNeutral()
+                        && !driverController.getYButton() && !driverController.getLeftStickButton()
+                        && !driverController.getRightBumperButton())));
         new Trigger(() -> DriverStation.isTeleopEnabled() && driverController.getYButton()
                 && DriverStation.isJoystickConnected(Constants.Controles.PORTA_DRIVER) && sticksNeutral())
-            .whileTrue(Commands.runEnd(swerve::xLock, swerve::stop, swerve));
-        new Trigger(() -> DriverStation.isTeleopEnabled() && driverController.getLeftStickButton() && !driverController.getYButton()
+                .whileTrue(Commands.runEnd(swerve::xLock, swerve::stop, swerve));
+        new Trigger(() -> DriverStation.isTeleopEnabled() && driverController.getLeftStickButton()
+                && !driverController.getYButton()
                 && DriverStation.isJoystickConnected(Constants.Controles.PORTA_DRIVER) && sticksNeutral())
-            .whileTrue(Commands.runEnd(() -> {
-                if (!vision.hasFreshAprilTag()) { swerve.stop(); return; }
-                double omega = edu.wpi.first.math.MathUtil.clamp(-(vision.getTx() - OffsetsConstants.Limelight.TX_ALVO_GRAUS) * Constants.Seguranca.ALINHAMENTO_KP,
-                    -Constants.Seguranca.ALINHAMENTO_MAX_RAD_S, Constants.Seguranca.ALINHAMENTO_MAX_RAD_S);
-                swerve.runVelocity(new edu.wpi.first.math.kinematics.ChassisSpeeds(0.0, 0.0, omega));
-            }, swerve::stop, swerve, vision).withTimeout(3.0));
+                .whileTrue(Commands.runEnd(() -> {
+                    if (!vision.hasFreshAprilTag()) {
+                        swerve.stop();
+                        return;
+                    }
+                    double omega = edu.wpi.first.math.MathUtil.clamp(
+                            -(vision.getTx() - OffsetsConstants.Limelight.TX_ALVO_GRAUS)
+                                    * Constants.Seguranca.ALINHAMENTO_KP,
+                            -Constants.Seguranca.ALINHAMENTO_MAX_RAD_S, Constants.Seguranca.ALINHAMENTO_MAX_RAD_S);
+                    swerve.runVelocity(new edu.wpi.first.math.kinematics.ChassisSpeeds(0.0, 0.0, omega));
+                }, swerve::stop, swerve, vision).withTimeout(3.0));
 
         // No SIM, o Right Bumper continua reservado ao elevador visual.
         new Trigger(() -> DriverStation.isTeleopEnabled()
@@ -125,43 +138,42 @@ public class RobotContainer {
                 && driverController.getRightBumperButton() && !driverController.getLeftBumperButton()
                 && !driverController.getYButton()
                 && !driverController.getLeftStickButton())
-            .whileTrue(Commands.runOnce(headingController::desativar).andThen(trackgamepiece));
+                .whileTrue(Commands.runOnce(() -> {
+                    headingHoldAtivo = false;
+                    headingController.desativar();
+                }).andThen(trackgamepiece));
 
         // LB solicita uma nova localização absoluta (sem manter o botão pressionado).
         new Trigger(() -> Vision.isRelocalizationModeAllowed()
                 && Constants.MODO_ATUAL == Constants.Mode.REAL
                 && DriverStation.isJoystickConnected(Constants.Controles.PORTA_DRIVER)
                 && driverController.getLeftBumperButton() && !driverController.getRightBumperButton())
-            .onTrue(Commands.runOnce(() -> {
-                trackgamepiece.cancel();
-                vision.requestRelocalization();
-            }).ignoringDisable(true));
+                .onTrue(Commands.runOnce(() -> {
+                    trackgamepiece.cancel();
+                    vision.requestRelocalization();
+                }).ignoringDisable(true));
 
         // Elevator presets are only available while teleoperated control is enabled.
-        Trigger teleop = new Trigger(() ->
-            DriverStation.isTeleopEnabled() && Constants.MODO_ATUAL == Constants.Mode.SIM);
+        Trigger teleop = new Trigger(
+                () -> DriverStation.isTeleopEnabled() && Constants.MODO_ATUAL == Constants.Mode.SIM);
 
         teleop.and(() -> driverController.getPOV() == 180)
-            .onTrue(Commands.runOnce(() ->
-                RobotComponents.selecionarPresetElevador(RobotState.PresetElevador.L1)));
+                .onTrue(Commands.runOnce(() -> RobotComponents.selecionarPresetElevador(RobotState.PresetElevador.L1)));
 
         teleop.and(() -> driverController.getPOV() == 270)
-            .onTrue(Commands.runOnce(() ->
-                RobotComponents.selecionarPresetElevador(RobotState.PresetElevador.L2)));
+                .onTrue(Commands.runOnce(() -> RobotComponents.selecionarPresetElevador(RobotState.PresetElevador.L2)));
 
         teleop.and(() -> driverController.getPOV() == 90)
-            .onTrue(Commands.runOnce(() ->
-                RobotComponents.selecionarPresetElevador(RobotState.PresetElevador.L3)));
+                .onTrue(Commands.runOnce(() -> RobotComponents.selecionarPresetElevador(RobotState.PresetElevador.L3)));
 
         teleop.and(() -> driverController.getPOV() == 0)
-            .onTrue(Commands.runOnce(() ->
-                RobotComponents.selecionarPresetElevador(RobotState.PresetElevador.L4)));
+                .onTrue(Commands.runOnce(() -> RobotComponents.selecionarPresetElevador(RobotState.PresetElevador.L4)));
     }
 
     private boolean sticksNeutral() {
         return DriverStation.isJoystickConnected(Constants.Controles.PORTA_DRIVER)
-            && Math.hypot(driverController.getLeftX(), driverController.getLeftY()) < 0.08
-            && Math.abs(driverController.getRightX()) < 0.08;
+                && Math.hypot(driverController.getLeftX(), driverController.getLeftY()) < 0.08
+                && Math.abs(driverController.getRightX()) < 0.08;
     }
 
     /** Rearme automatico opcional somente com os comandos de movimento soltos. */
@@ -171,13 +183,12 @@ public class RobotContainer {
         SmartDashboard.putBoolean("Vision/SticksNeutral", sticksNeutral());
         SmartDashboard.putBoolean("Vision/LBModeAllowed", Vision.isRelocalizationModeAllowed());
         swerve.autoRearmSafety(sticksNeutral() && !driverController.getYButton()
-            && !driverController.getLeftStickButton() && !driverController.getRightBumperButton());
+                && !driverController.getLeftStickButton() && !driverController.getRightBumperButton());
     }
 
-    public void atualizarSCT() { sct.periodic(); }
-    public void cancelarSCT() { sct.cancel(); }
-
-    public boolean isDriveSafetyBlocked() { return swerve.isSafetyBlocked(); }
+    public boolean isDriveSafetyBlocked() {
+        return swerve.isSafetyBlocked();
+    }
 
     /** Updates visualization-only mechanism targets from the Xbox controller. */
     public void atualizarPosesPeloControle() {
@@ -193,21 +204,27 @@ public class RobotContainer {
         boolean levantarIntake = teleop && driverController.getXButton();
 
         RobotComponents.atualizarPeloControle(
-            subirElevador,
-            descerElevador,
-            abaixarIntake,
-            levantarIntake
-        );
+                subirElevador,
+                descerElevador,
+                abaixarIntake,
+                levantarIntake);
     }
 
     /** Observation only; runs even with no dashboard connected. */
-    
+
     private void configureNamedCommands() {
-        // Registrar antes de construir o chooser: estes comandos fazem parte do AutoSquare.
+        // Registrar antes de construir o chooser: estes comandos fazem parte do
+        // AutoSquare.
         for (int i = 1; i <= 4; i++) {
             String pathName = "Path " + i;
             NamedCommands.registerCommand("Corrigir " + pathName, new DriveToPose(swerve, pathName));
         }
+
+        NamedCommands.registerCommand(
+                "TrackGamepiece",//adicionei para testar se tem como seguir a gamepiece mesmo estando no autônomo.
+                Commands.defer(
+                        () -> new TrackGamepiece(swerve, vision, true).withTimeout(3.0),
+                        Set.of(swerve, vision)));
     }
 
     private SendableChooser<Command> doAutoSelector() {
@@ -215,9 +232,8 @@ public class RobotContainer {
             return AutoBuilder.buildAutoChooser();
         } catch (Exception e) {
             DriverStation.reportError(
-                "Erro ao criar o Autonomo: " + e.getMessage(),
-                e.getStackTrace()
-            );
+                    "Erro ao criar o Autonomo: " + e.getMessage(),
+                    e.getStackTrace());
 
             SendableChooser<Command> autonomoVazio = new SendableChooser<>();
             autonomoVazio.setDefaultOption("Nenhum Autonomo", Commands.none());
@@ -227,6 +243,7 @@ public class RobotContainer {
 
     /** Disables teleop heading hold before the autonomous command is scheduled. */
     public void aoIniciarAutonomo() {
+        headingHoldAtivo = false;
         headingController.desativar();
     }
 
@@ -238,11 +255,13 @@ public class RobotContainer {
     public void aoFinalizarAutonomo() {
         swerve.stop();
         swerve.limparAlvoAutonomo();
+        headingHoldAtivo = false;
         headingController.desativar();
     }
 
     public void zerarGuinada() {
         swerve.zerarOrientacaO();
+        headingHoldAtivo = false;
         headingController.desativar();
     }
 }

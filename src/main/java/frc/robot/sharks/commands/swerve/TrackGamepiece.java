@@ -18,6 +18,8 @@ public class TrackGamepiece extends Command {
 
     private final Drive swerve;
     private final Vision limelight;
+    private final boolean finalizarAoAtingirAlvo;
+    private boolean finalizado = false;
 
     private static final double KP = 1.00;
     private static final double KI = 0.0;
@@ -58,9 +60,14 @@ public class TrackGamepiece extends Command {
         new PIDController(KP, KI, KD);
 
     public TrackGamepiece(Drive swerve, Vision limelight) {
+        this(swerve, limelight, false);
+    }
+
+    public TrackGamepiece(Drive swerve, Vision limelight, boolean finalizarAoAtingirAlvo) {
 
         this.swerve = swerve;
         this.limelight = limelight;
+        this.finalizarAoAtingirAlvo = finalizarAoAtingirAlvo;
 
         pid.setTolerance(ANGLE_TOLERANCE);
         pid.setSetpoint(0.0);
@@ -70,6 +77,7 @@ public class TrackGamepiece extends Command {
 
     @Override
     public void initialize() {
+        finalizado = false;
         pid.reset();
         ladoAtual = Lado.NENHUM;
         swerve.stop();
@@ -130,6 +138,9 @@ public class TrackGamepiece extends Command {
 
         if (aproximacaoCalibrada && area >= stopArea) {
             parar("Area de parada atingida (~0.5 m)");
+            if (finalizarAoAtingirAlvo) {
+                finalizado = true;
+            }
             return;
         }
 
@@ -156,6 +167,12 @@ public class TrackGamepiece extends Command {
         Logger.recordOutput("Vision/Gamepiece/RequestedVy", vy);
         SmartDashboard.putString("Gamepiece/Estado", estado);
         SmartDashboard.putBoolean("Gamepiece/TemAlvo", true);
+
+        if (finalizarAoAtingirAlvo && !aproximacaoCalibrada && Math.abs(tx) <= ANGLE_TOLERANCE) {
+            parar("Alinhamento atingido");
+            finalizado = true;
+            return;
+        }
 
         swerve.runVelocity(
             new ChassisSpeeds(0.0, vy, omega)
@@ -346,6 +363,6 @@ public class TrackGamepiece extends Command {
 
     @Override
     public boolean isFinished() {
-        return false;
+        return finalizado;
     }
 }

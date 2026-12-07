@@ -108,9 +108,6 @@ public class ModuleIOSim implements ModuleIO {
     inputs.odometryTurnPositions = new Rotation2d[] {new Rotation2d(turnPositionRad)};
   }
 
-  @Override public void setSctDriveVolts(double volts) { setDriveOpenLoop(volts); }
-  @Override public void setSctTurnVolts(double volts) { setTurnOpenLoop(turnInverted ? -volts : volts); }
-
   @Override
   public void setDriveOpenLoop(double output) {
     driveClosedLoop = false;
