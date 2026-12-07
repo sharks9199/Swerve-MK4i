@@ -6,6 +6,15 @@ import edu.wpi.first.networktables.TimestampedDoubleArray;
 import frc.robot.LimelightHelpers;
 
 class VisionDirectFusionTest {
+  @Test void autoGatesRejectLargeCorrectionsEvenAtCloseRange() {
+    assertEquals("None", Vision.autonomousInnovationRejection(0.49, 10, 1, true));
+    assertEquals("AutoOdometryInnovationTooLarge", Vision.autonomousInnovationRejection(0.51, 0, 1, true));
+    assertEquals("None", Vision.autonomousInnovationRejection(0.70, 0, 2, true));
+    assertEquals("AutoOdometryInnovationTooLarge", Vision.autonomousInnovationRejection(0.76, 0, 2, true));
+    assertEquals("AutoHeadingInnovationTooLarge", Vision.autonomousInnovationRejection(0.1, 21, 2, true));
+    assertEquals("None", Vision.autonomousInnovationRejection(0.1, 90, 2, false));
+  }
+
   @Test void directFusionDistanceIsBounded() {
     assertTrue(Vision.isDirectDistance(3.0));
     assertFalse(Vision.isDirectDistance(3.01));

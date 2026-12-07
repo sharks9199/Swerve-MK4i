@@ -83,7 +83,7 @@ public final class Constants {
   public static final class Swerve {
 
     /** Robot mass including battery and bumpers, in kilograms. */
-    public static final double MASSA_COM_BATERIA_E_BUMPERS_KG = 34.3;
+    public static final double MASSA_COM_BATERIA_E_BUMPERS_KG = 20.4;
 
     /** Distance between the centers of adjacent wheels, in meters (21 in). */
     public static final double DISTANCIA_ENTRE_RODAS_METROS = Units.inchesToMeters(21.0);
@@ -115,16 +115,16 @@ public final class Constants {
     // =======================================================================
 
     /** Modo lento: velocidade linear maxima do centro do robo (m/s). */
-    public static final double VELOCIDADE_MAXIMA_MPS_LENTO = 1.50;
+    public static final double VELOCIDADE_MAXIMA_MPS_LENTO = 2.65;
 
     /** Modo lento: aceleracao linear maxima solicitada (m/s^2). */
-    public static final double ACELERACAO_MAXIMA_MPS2_LENTO = 1.50;
+    public static final double ACELERACAO_MAXIMA_MPS2_LENTO = 2.65;
 
     /** Modo rapido: velocidade linear maxima do centro do robo (m/s). */
-    public static final double VELOCIDADE_MAXIMA_MPS_RAPIDO = 4.30;
+    public static final double VELOCIDADE_MAXIMA_MPS_RAPIDO = 5.30;
 
     /** Modo rapido: aceleracao linear maxima solicitada (m/s^2). */
-    public static final double ACELERACAO_MAXIMA_MPS2_RAPIDO = 4.00;
+    public static final double ACELERACAO_MAXIMA_MPS2_RAPIDO = 5.30;
 
     /** Modo lento: velocidade angular maxima (rad/s). */
     public static final double VELOCIDADE_ANGULAR_MAXIMA_RAD_S_LENTO =
@@ -139,7 +139,7 @@ public final class Constants {
         Units.degreesToRadians(360.0);
 
     /** Limite fisico TEORICO a 12 V; nao equivale a velocidade validada em campo. */
-    public static final double VELOCIDADE_MAXIMA_FISICA_ESTIMADA_MPS = 4.40;
+    public static final double VELOCIDADE_MAXIMA_FISICA_ESTIMADA_MPS = 5.30;
 
     /** Valor global de referencia para diagnosticos e configuracoes legadas. */
     public static final double VELOCIDADE_MAXIMA_MPS =
@@ -223,13 +223,8 @@ public final class Constants {
     /** Steer motor to module gear reduction. */
     private static final double REDUCAO_DIRECAO = 150.0 / 7.0;
 
-    /**
-     * Wheel radius, computed from a 0.0964 m diameter.
-     *
-     * <p>NOTE: the original inline comment stated "96.8 mm = 48.4 mm", which does not match this
-     * value. Verify the real wheel diameter.
-     */
-    private static final Distance RAIO_RODA = Meters.of(0.0964 / 2);
+    /** Confirmed wheel radius: 48.2 mm (96.4 mm diameter). */
+    private static final Distance RAIO_RODA = Meters.of(0.0482);
 
     private static final boolean INVERTER_LADO_ESQUERDO = true;
     private static final boolean INVERTER_LADO_DIREITO = false;

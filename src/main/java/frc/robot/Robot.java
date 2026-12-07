@@ -27,6 +27,7 @@ import static edu.wpi.first.units.Units.Seconds;
    */
   public class Robot extends LoggedRobot {
     private Command m_autonomousCommand;
+    private boolean autonomousRunActive;
 
     private final RobotContainer m_robotContainer;
 
@@ -60,10 +61,17 @@ import static edu.wpi.first.units.Units.Seconds;
     public void robotPeriodic() {
       CommandScheduler.getInstance().run();
       m_robotContainer.atualizarRearmeSeguranca();
-      if (DriverStation.isAutonomousEnabled() && m_robotContainer.isDriveSafetyBlocked()
-          && m_autonomousCommand != null && m_autonomousCommand.isScheduled()) {
-        m_autonomousCommand.cancel();
-        m_robotContainer.aoFinalizarAutonomo();
+      if (DriverStation.isAutonomousEnabled() && autonomousRunActive) {
+        if (m_robotContainer.isDriveSafetyBlocked()) m_robotContainer.abortAutonomous("DriveSafety");
+        // A failing child can initialize the next sequential command during the scheduler tick.
+        // Drive's latch already blocks its outputs; cancel the top-level auto before another tick.
+        if (m_robotContainer.isAutonomousFailed() && m_autonomousCommand != null) {
+          m_autonomousCommand.cancel();
+        }
+        if (m_autonomousCommand == null || !m_autonomousCommand.isScheduled()) {
+          autonomousRunActive = false;
+          m_robotContainer.aoFinalizarAutonomo();
+        }
       }
       m_robotContainer.atualizarPosesPeloControle();
       // Telemetria somente para o dashboard; não interfere nos comandos.
@@ -97,7 +105,12 @@ import static edu.wpi.first.units.Units.Seconds;
       m_robotContainer.aoIniciarAutonomo();
       m_autonomousCommand = m_robotContainer.getAutonomousCommand();
 
-      if (m_autonomousCommand != null) {
+      autonomousRunActive = true;
+      if (m_robotContainer.isDriveSafetyBlocked()) {
+        m_robotContainer.abortAutonomous("DriveSafetyAtStart");
+        autonomousRunActive = false;
+        m_robotContainer.aoFinalizarAutonomo();
+      } else if (m_autonomousCommand != null) {
         CommandScheduler.getInstance().schedule(m_autonomousCommand);
       }
     }
@@ -108,6 +121,7 @@ import static edu.wpi.first.units.Units.Seconds;
     /** Releases the heading controller and path target so teleop starts from a clean state. */
     @Override
     public void autonomousExit() {
+      autonomousRunActive = false;
       if (m_autonomousCommand != null) {
         m_autonomousCommand.cancel();
       }

@@ -36,6 +36,8 @@ import static edu.wpi.first.units.Units.Volts;
 import static edu.wpi.first.units.Units.Seconds;
 import static edu.wpi.first.units.Units.Second;
 import frc.robot.sharks.subsystems.swerve.control.DriveSafety;
+import frc.robot.sharks.subsystems.swerve.control.AutoRunGuard;
+import frc.robot.sharks.subsystems.swerve.control.AutoTrackingMetrics;
 import frc.robot.sharks.subsystems.swerve.control.TranslationSlewLimiter;
 import edu.wpi.first.wpilibj.smartdashboard.Field2d;
 import edu.wpi.first.wpilibj.smartdashboard.SmartDashboard;
@@ -104,6 +106,9 @@ public class Drive extends SubsystemBase {
   private boolean modoLentoAtivo = true;
 
   private Rotation2d alvoHeadingAutonomo = null;
+  private Pose2d pathTrackingTarget;
+  private final AutoRunGuard autoGuard = new AutoRunGuard();
+  private final AutoTrackingMetrics autoMetrics = new AutoTrackingMetrics();
 
   private Consumer<Rotation2d> headingCorrectionListener = correcao -> {};
 
@@ -248,12 +253,14 @@ public class Drive extends SubsystemBase {
 
     PathPlannerLogging.setLogActivePathCallback(
         path -> {
+          pathTrackingTarget = null;
           Logger.recordOutput("Autonomo/Trajetoria", path.toArray(new Pose2d[0]));
           arena.getObject("Trajetoria").setPoses(path);
         });
     PathPlannerLogging.setLogTargetPoseCallback(
         pose -> {
 
+          pathTrackingTarget = pose;
           alvoHeadingAutonomo = pose.getRotation();
           Logger.recordOutput("Autonomo/PoseAlvo", pose);
           arena.getObject("Alvo").setPose(pose);
@@ -282,9 +289,51 @@ public class Drive extends SubsystemBase {
     }
   }
 
+  public void beginAutonomousRun() {
+    autoGuard.reset();
+    autoMetrics.reset();
+    pathTrackingTarget = null;
+    resetVelocityLimiters();
+    publishAutoMetrics();
+    publishAutoStatus("Running");
+  }
+
+  public boolean isAutonomousFailed() { return autoGuard.failed(); }
+
+  public void failAutonomous(String reason) {
+    if (!DriverStation.isAutonomousEnabled()) return;
+    autoGuard.fail(reason);
+    stopImmediately();
+    publishAutoStatus("Aborted: " + autoGuard.reason());
+  }
+
+  public void finishAutonomousRun() {
+    if (!autoGuard.failed()) publishAutoStatus("Sequence ended");
+    publishAutoMetrics();
+  }
+
+  private void publishAutoStatus(String status) {
+    Logger.recordOutput("Autonomo/Run/Status", status);
+    SmartDashboard.putString("Autonomo/Run/Status", status);
+  }
+
+  private void publishAutoMetrics() {
+    Logger.recordOutput("Autonomo/Tracking/Samples", autoMetrics.samples());
+    Logger.recordOutput("Autonomo/Tracking/MeanPositionErrorM", autoMetrics.meanPositionM());
+    Logger.recordOutput("Autonomo/Tracking/MaxPositionErrorM", autoMetrics.maxPositionM());
+    Logger.recordOutput("Autonomo/Tracking/MeanHeadingErrorDeg", autoMetrics.meanHeadingDeg());
+    Logger.recordOutput("Autonomo/Tracking/MaxHeadingErrorDeg", autoMetrics.maxHeadingDeg());
+    SmartDashboard.putNumber("Autonomo/Tracking/Samples", autoMetrics.samples());
+    SmartDashboard.putNumber("Autonomo/Tracking/MeanPositionErrorM", autoMetrics.meanPositionM());
+    SmartDashboard.putNumber("Autonomo/Tracking/MaxPositionErrorM", autoMetrics.maxPositionM());
+    SmartDashboard.putNumber("Autonomo/Tracking/MeanHeadingErrorDeg", autoMetrics.meanHeadingDeg());
+    SmartDashboard.putNumber("Autonomo/Tracking/MaxHeadingErrorDeg", autoMetrics.maxHeadingDeg());
+  }
+
   /** Clears the autonomous target and Field overlays (call when auto ends). */
   public void limparAlvoAutonomo() {
     alvoHeadingAutonomo = null;
+    pathTrackingTarget = null;
     arena.getObject("Trajetoria").setPoses(java.util.List.of());
     arena.getObject("Alvo").setPoses(java.util.List.of());
   }
@@ -301,6 +350,17 @@ public class Drive extends SubsystemBase {
 
   /** Applies all three robot-relative speeds from PathPlanner, including rotation. */
   private void runVelocityAutonomo(ChassisSpeeds speeds, DriveFeedforwards feedforwards) {
+    if (!DriverStation.isAutonomousEnabled() || autoGuard.failed()) {
+      stopImmediately();
+      return;
+    }
+    if (pathTrackingTarget != null) {
+      Pose2d current = getPose();
+      double positionError = current.getTranslation().getDistance(pathTrackingTarget.getTranslation());
+      double headingError = current.getRotation().minus(pathTrackingTarget.getRotation()).getDegrees();
+      autoMetrics.add(positionError, headingError);
+      publishAutoMetrics();
+    }
     // Voltage closed loop: PathPlanner wheel acceleration times characterized kA.
     // Requires SysId and disabled by default until the real drivetrain is validated.
     double[] feedforwardVolts = DriveFeedforwardUtil.calcularVolts(
@@ -584,7 +644,12 @@ public class Drive extends SubsystemBase {
 
   /** Velocity actuation with optional validated per-module additive voltage feedforward. */
   private void runVelocity(ChassisSpeeds speeds, double[] feedforwardVolts) {
+    if (DriverStation.isAutonomousEnabled() && autoGuard.failed()) {
+      stopImmediately();
+      return;
+    }
     if (isSafetyBlocked() || DriverStation.isDisabled()) {
+      if (isSafetyBlocked() && DriverStation.isAutonomousEnabled()) failAutonomous("DriveSafety");
       stopImmediately();
       Logger.recordOutput("Drive/CommandBlockedSensorFault", true);
       return;
@@ -594,6 +659,7 @@ public class Drive extends SubsystemBase {
         || !Double.isFinite(speeds.vyMetersPerSecond)
         || !Double.isFinite(speeds.omegaRadiansPerSecond)) {
       stopImmediately();
+      if (DriverStation.isAutonomousEnabled()) failAutonomous("InvalidChassisSpeeds");
       Logger.recordOutput("Drive/CommandBlockedInvalidSpeeds", true);
       return;
     }

@@ -171,6 +171,8 @@ public class RobotContainer {
     }
 
     public boolean isDriveSafetyBlocked() { return swerve.isSafetyBlocked(); }
+    public boolean isAutonomousFailed() { return swerve.isAutonomousFailed(); }
+    public void abortAutonomous(String reason) { swerve.failAutonomous(reason); }
 
     /** Updates visualization-only mechanism targets from the Xbox controller. */
     public void atualizarPosesPeloControle() {
@@ -221,6 +223,7 @@ public class RobotContainer {
     /** Disables teleop heading hold before the autonomous command is scheduled. */
     public void aoIniciarAutonomo() {
         headingController.desativar();
+        swerve.beginAutonomousRun();
     }
 
     public Command getAutonomousCommand() {
@@ -230,6 +233,7 @@ public class RobotContainer {
 
     public void aoFinalizarAutonomo() {
         swerve.stop();
+        swerve.finishAutonomousRun();
         swerve.limparAlvoAutonomo();
         headingController.desativar();
     }

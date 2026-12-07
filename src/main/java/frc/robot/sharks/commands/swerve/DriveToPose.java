@@ -19,6 +19,10 @@ public final class DriveToPose extends Command {
   private final Timer timer = new Timer();
   private Pose2d target;
   private int stableCycles;
+  private boolean invalidMeasurement;
+  public enum Outcome { RUNNING, SUCCESS, TIMEOUT, INVALID_PATH, INVALID_MEASUREMENT, SAFETY_BLOCKED, INTERRUPTED }
+  private Outcome outcome = Outcome.INTERRUPTED;
+  public Outcome getOutcome() { return outcome; }
 
   public DriveToPose(Drive drive, String pathName) {
     this.drive = drive;
@@ -31,6 +35,8 @@ public final class DriveToPose extends Command {
   public void initialize() {
     target = null;
     stableCycles = 0;
+    invalidMeasurement = false;
+    outcome = Outcome.RUNNING;
     timer.restart();
     drive.stop();
     publishStatus("Iniciando");
@@ -62,13 +68,21 @@ public final class DriveToPose extends Command {
 
   @Override
   public void execute() {
-    if (target == null || drive.isSafetyBlocked() || !DriverStation.isAutonomousEnabled()) {
+    if (target == null || drive.isSafetyBlocked() || drive.isAutonomousFailed()
+        || !DriverStation.isAutonomousEnabled()) {
       drive.stop();
       return;
     }
     Pose2d current = drive.getPose();
     ChassisSpeeds measured = drive.getChassisSpeeds();
     var result = PoseCorrectionController.calculate(current, target, measured);
+    if (!Double.isFinite(result.positionErrorM()) || !Double.isFinite(result.headingErrorRad())
+        || !Double.isFinite(measured.vxMetersPerSecond) || !Double.isFinite(measured.vyMetersPerSecond)
+        || !Double.isFinite(measured.omegaRadiansPerSecond)) {
+      invalidMeasurement = true;
+      drive.stop();
+      return;
+    }
     stableCycles = result.settled() ? stableCycles + 1 : 0;
     drive.runVelocity(result.speeds());
     Logger.recordOutput("Autonomo/Correcao/ErroPosicaoM", result.positionErrorM());
@@ -79,7 +93,8 @@ public final class DriveToPose extends Command {
 
   @Override
   public boolean isFinished() {
-    return target == null || drive.isSafetyBlocked() || !DriverStation.isAutonomousEnabled()
+    return target == null || invalidMeasurement || drive.isSafetyBlocked()
+        || drive.isAutonomousFailed() || !DriverStation.isAutonomousEnabled()
         || stableCycles >= Autonomo.CORRECAO_CICLOS_ESTAVEIS
         || timer.hasElapsed(Autonomo.CORRECAO_TIMEOUT_S);
   }
@@ -88,15 +103,18 @@ public final class DriveToPose extends Command {
   public void end(boolean interrupted) {
     drive.stop();
     timer.stop();
-    if (interrupted || drive.isSafetyBlocked() || !DriverStation.isAutonomousEnabled()) {
-      publishStatus("Interrompido");
-    } else if (target == null) {
-      publishStatus("Path invalido");
-    } else if (stableCycles >= Autonomo.CORRECAO_CICLOS_ESTAVEIS) {
-      publishStatus("Pose atingida");
-    } else {
-      publishStatus("Timeout");
-      DriverStation.reportWarning("Correcao final excedeu o tempo em " + pathName, false);
+    if (drive.isSafetyBlocked()) outcome = Outcome.SAFETY_BLOCKED;
+    else if (interrupted || !DriverStation.isAutonomousEnabled() || drive.isAutonomousFailed()) outcome = Outcome.INTERRUPTED;
+    else if (target == null) outcome = Outcome.INVALID_PATH;
+    else if (invalidMeasurement) outcome = Outcome.INVALID_MEASUREMENT;
+    else if (stableCycles >= Autonomo.CORRECAO_CICLOS_ESTAVEIS) outcome = Outcome.SUCCESS;
+    else outcome = Outcome.TIMEOUT;
+    publishStatus(outcome.name());
+    if (outcome != Outcome.SUCCESS) {
+      drive.failAutonomous(pathName + ": " + outcome.name());
+      if (outcome != Outcome.INTERRUPTED) {
+        DriverStation.reportWarning("Autonomo abortado: " + pathName + ": " + outcome.name(), false);
+      }
     }
   }
 

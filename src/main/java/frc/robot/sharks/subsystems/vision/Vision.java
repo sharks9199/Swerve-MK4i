@@ -243,10 +243,28 @@ public class Vision extends SubsystemBase {
         > Constants.Vision.VELOCIDADE_ANGULAR_MAXIMA_PARA_VISAO_RAD_S) return "YawRate";
     var historical = drive.getPoseAtTimestamp(timestamp);
     if (historical.isEmpty()) return "NoOdometryAtTimestamp";
+    if (DriverStation.isAutonomousEnabled()) {
+      double error = pose.getTranslation().getDistance(historical.get().getTranslation());
+      double angleError = pose.getRotation().minus(historical.get().getRotation()).getDegrees();
+      boolean headingTrusted = !megaTag2 && inputs.idsValidosMegaTag1 && (tags >= 2
+          || (distance <= Constants.Vision.DISTANCIA_MAXIMA_TAG_UNICA_HEADING_METROS
+              && knownGoodAmbiguity(ambiguity, Constants.Vision.AMBIGUIDADE_MAXIMA_TAG_UNICA_HEADING)));
+      return autonomousInnovationRejection(error, angleError, tags, headingTrusted);
+    }
     if (!megaTag2 && isDirectDistance(distance)) return "None";
     double error = pose.getTranslation().getDistance(historical.get().getTranslation());
     double tolerance = Math.max(1.0, distance * (tags >= 2 ? 1.5 : 1.0));
     if (error > tolerance) return "OdometryInnovationTooLarge";
+    return "None";
+  }
+
+  /** Conservative starting gates for auto, independent of teleop absolute relocalization. */
+  static String autonomousInnovationRejection(double translationM, double headingDeg,
+      int tags, boolean headingTrusted) {
+    if (!Double.isFinite(translationM) || translationM < 0 || tags < 1
+        || translationM > (tags >= 2 ? 0.75 : 0.50)) return "AutoOdometryInnovationTooLarge";
+    if (headingTrusted && (!Double.isFinite(headingDeg) || Math.abs(headingDeg) > 20.0))
+      return "AutoHeadingInnovationTooLarge";
     return "None";
   }
 
