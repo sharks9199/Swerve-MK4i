@@ -123,11 +123,8 @@ public class LimelightHelpers {
         public double ty_nocrosshair;
 
         @JsonProperty("ts")
-        public double ts;
-
-        public LimelightTarget_Retro() {
-            cameraPose_TargetSpace = new double[6];
-            robotPose_FieldSpace = new double[6];
+        public double ts;{
+        
             robotPose_TargetSpace = new double[6];
             targetPose_CameraSpace = new double[6];
             targetPose_RobotSpace = new double[6];
