@@ -3,6 +3,7 @@ package frc.robot.sharks.subsystems.swerve.control;
 import edu.wpi.first.math.MathUtil;
 import edu.wpi.first.math.geometry.Translation2d;
 import frc.robot.sharks.Constants;
+import edu.wpi.first.wpilibj.smartdashboard.SmartDashboard;
 
 /**
  * Shapes translation joystick input.
@@ -21,6 +22,23 @@ public final class SnapController {
   }
 
   private SnapAxis snapAxis = SnapAxis.NONE;
+  private boolean enabled = true;
+  private double deadband = Constants.ControlesDrive.DEADBAND_RADIAL;
+  private double expo = Constants.ControlesDrive.EXPO_TRANSLACAO;
+  public void publicarTuning() {
+    SmartDashboard.setDefaultBoolean("DriveTuning/SnapEnabled", true);
+    SmartDashboard.setDefaultNumber("DriveTuning/TranslationDeadband", deadband);
+    SmartDashboard.setDefaultNumber("DriveTuning/TranslationExpo", expo);
+  }
+  public void atualizarTuning() {
+    enabled = SmartDashboard.getBoolean("DriveTuning/SnapEnabled", true);
+    double d = SmartDashboard.getNumber("DriveTuning/TranslationDeadband", deadband);
+    double e = SmartDashboard.getNumber("DriveTuning/TranslationExpo", expo);
+    if (Double.isFinite(d)) deadband = MathUtil.clamp(d, 0.02, 0.20);
+    if (Double.isFinite(e)) expo = MathUtil.clamp(e, 1.0, 4.0);
+    SmartDashboard.putNumber("DriveTuning/AppliedDeadband", deadband);
+    SmartDashboard.putNumber("DriveTuning/AppliedExpo", expo);
+  }
 
   /**
    * Processes raw joystick axes into a shaped translation vector.
@@ -30,7 +48,7 @@ public final class SnapController {
    * @return shaped vector with magnitude in [0, 1], or zero inside the deadband
    */
   public Translation2d process(double longitudinal, double lateral) {
-    atualizarSnap(longitudinal, lateral);
+    if (enabled) atualizarSnap(longitudinal, lateral); else reset();
 
     double x = longitudinal;
     double y = lateral;
@@ -43,14 +61,14 @@ public final class SnapController {
 
     double rawMagnitude = Math.hypot(x, y);
     double magnitude = Math.min(rawMagnitude, 1.0);
-    if (magnitude <= Constants.ControlesDrive.DEADBAND_RADIAL) {
+    if (magnitude <= deadband) {
       return Translation2d.kZero;
     }
 
     double magnitudeSemDeadband =
-        MathUtil.applyDeadband(magnitude, Constants.ControlesDrive.DEADBAND_RADIAL);
+        MathUtil.applyDeadband(magnitude, deadband);
     double magnitudeModelada =
-        Math.pow(magnitudeSemDeadband, Constants.ControlesDrive.EXPO_TRANSLACAO);
+        Math.pow(magnitudeSemDeadband, expo);
 
     return new Translation2d(x / rawMagnitude, y / rawMagnitude).times(magnitudeModelada);
   }

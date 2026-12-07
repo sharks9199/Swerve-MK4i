@@ -44,12 +44,13 @@ public class RobotContainer {
         new XboxController(Constants.Controles.PORTA_DRIVER);
 
     private final SendableChooser<Command> meuSeletorAuto;
+    private final frc.robot.sharks.sct.SCT sct;
 
     public RobotContainer() {
         // O Heading Controller da Sharks pertence exclusivamente ao teleop.
         swerve.setHeadingCorrectionListener(correcao -> {
             if (DriverStation.isTeleopEnabled()) {
-                headingController.aplicarCorrecaoReferencia(correcao);
+                headingController.aplicarCorrecaoReferencia(correcao, swerve.getHeading(), swerve.getYawVelocityRadPerSec());
             }
         });
 
@@ -65,6 +66,8 @@ public class RobotContainer {
         configureButtons();
         swerve.setSysIdDeadman(() -> sticksNeutral() && driverController.getLeftBumperButton()
             && driverController.getRightBumperButton());
+        sct = new frc.robot.sharks.sct.SCT(swerve, () -> sticksNeutral()
+            && driverController.getLeftBumperButton() && driverController.getRightBumperButton());
         SmartDashboard.putData("SysId/QuasistaticForward", swerve.sysId(false, SysIdRoutine.Direction.kForward));
         SmartDashboard.putData("SysId/QuasistaticReverse", swerve.sysId(false, SysIdRoutine.Direction.kReverse));
         SmartDashboard.putData("SysId/DynamicForward", swerve.sysId(true, SysIdRoutine.Direction.kForward));
@@ -78,7 +81,8 @@ public class RobotContainer {
                 headingController,
                 () -> -driverController.getLeftY(),
                 () -> -driverController.getLeftX(),
-                () -> -driverController.getRightX()
+                () -> -driverController.getRightX(),
+                driverController::getRightStickButton
             );
         driveCommand.setName("SwerveTeleop");
         swerve.setDefaultCommand(driveCommand);
@@ -170,9 +174,10 @@ public class RobotContainer {
             && !driverController.getLeftStickButton() && !driverController.getRightBumperButton());
     }
 
+    public void atualizarSCT() { sct.periodic(); }
+    public void cancelarSCT() { sct.cancel(); }
+
     public boolean isDriveSafetyBlocked() { return swerve.isSafetyBlocked(); }
-    public boolean isAutonomousFailed() { return swerve.isAutonomousFailed(); }
-    public void abortAutonomous(String reason) { swerve.failAutonomous(reason); }
 
     /** Updates visualization-only mechanism targets from the Xbox controller. */
     public void atualizarPosesPeloControle() {
@@ -223,7 +228,6 @@ public class RobotContainer {
     /** Disables teleop heading hold before the autonomous command is scheduled. */
     public void aoIniciarAutonomo() {
         headingController.desativar();
-        swerve.beginAutonomousRun();
     }
 
     public Command getAutonomousCommand() {
@@ -233,7 +237,6 @@ public class RobotContainer {
 
     public void aoFinalizarAutonomo() {
         swerve.stop();
-        swerve.finishAutonomousRun();
         swerve.limparAlvoAutonomo();
         headingController.desativar();
     }

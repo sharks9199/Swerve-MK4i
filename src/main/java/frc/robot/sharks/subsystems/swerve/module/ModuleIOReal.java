@@ -19,7 +19,6 @@ import com.ctre.phoenix6.signals.NeutralModeValue;
 import com.ctre.phoenix6.signals.SensorDirectionValue;
 import com.ctre.phoenix6.swerve.SwerveModuleConstants;
 
-import edu.wpi.first.math.filter.Debouncer;
 import edu.wpi.first.math.geometry.Rotation2d;
 import edu.wpi.first.math.util.Units;
 import edu.wpi.first.units.measure.Angle;
@@ -85,9 +84,6 @@ public class ModuleIOReal implements ModuleIO {
   private final StatusSignal<Voltage> turnAppliedVolts;
   private final StatusSignal<Current> turnCurrent;
 
-  private final Debouncer driveConnectedDebounce = new Debouncer(0.5);
-  private final Debouncer turnConnectedDebounce = new Debouncer(0.5);
-  private final Debouncer turnEncoderConnectedDebounce = new Debouncer(0.5);
 
   /**
    * Creates the IO layer for one module, applying all device configuration.
@@ -218,8 +214,8 @@ public class ModuleIOReal implements ModuleIO {
         BaseStatusSignal.refreshAll(turnPosition, turnVelocity, turnAppliedVolts, turnCurrent);
     var turnEncoderStatus = BaseStatusSignal.refreshAll(turnAbsolutePosition);
 
-    // Falha imediata; debounce apenas para recuperar a conexao.
-    inputs.driveConnected = driveConnectedDebounce.calculate(driveConfigured && driveStatus.isOK());
+    // Estado instantaneo para diagnostico; DriveFaultPolicy filtra falhas breves de comunicacao.
+    inputs.driveConnected = driveConfigured && driveStatus.isOK();
     inputs.rawDriveRotations = drivePosition.getValueAsDouble();
     inputs.rawTurnRotations = turnPosition.getValueAsDouble();
     inputs.drivePositionRad = Units.rotationsToRadians(drivePosition.getValueAsDouble());
@@ -227,8 +223,8 @@ public class ModuleIOReal implements ModuleIO {
     inputs.driveAppliedVolts = driveAppliedVolts.getValueAsDouble();
     inputs.driveCurrentAmps = driveCurrent.getValueAsDouble();
 
-    inputs.turnConnected = turnConnectedDebounce.calculate(turnConfigured && turnStatus.isOK());
-    inputs.turnEncoderConnected = turnEncoderConnectedDebounce.calculate(encoderConfigured && turnEncoderStatus.isOK());
+    inputs.turnConnected = turnConfigured && turnStatus.isOK();
+    inputs.turnEncoderConnected = encoderConfigured && turnEncoderStatus.isOK();
     inputs.turnAbsolutePosition = Rotation2d.fromRotations(turnAbsolutePosition.getValueAsDouble());
     inputs.turnPosition = Rotation2d.fromRotations(turnPosition.getValueAsDouble());
     inputs.turnVelocityRadPerSec = Units.rotationsToRadians(turnVelocity.getValueAsDouble());
@@ -268,6 +264,9 @@ public class ModuleIOReal implements ModuleIO {
     drivePositionQueue.clear();
     turnPositionQueue.clear();
   }
+
+  @Override public void setSctDriveVolts(double volts) { driveTalon.setControl(voltageRequest.withOutput(volts)); }
+  @Override public void setSctTurnVolts(double volts) { turnTalon.setControl(voltageRequest.withOutput(volts)); }
 
   @Override
   public void setDriveOpenLoop(double output) {

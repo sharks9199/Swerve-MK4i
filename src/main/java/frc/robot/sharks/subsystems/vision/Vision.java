@@ -46,6 +46,8 @@ public class Vision extends SubsystemBase {
 
   /** Timestamp of the last accepted measurement; prevents fusing the same frame twice. */
   private double ultimoTimestampAceito = -1.0;
+  private double lastYawFusionTimestamp = -1.0;
+  private int yawFusionCount = 0;
 
   /**
    * Creates the vision subsystem and selects the AprilTag pipeline.
@@ -57,6 +59,9 @@ public class Vision extends SubsystemBase {
     this.drive = drive;
     this.io = io;
     io.definirPipeline(PIPELINE_APRILTAG);
+    SmartDashboard.setDefaultNumber("VisionTuning/XYScale", 1.0);
+    SmartDashboard.setDefaultNumber("VisionTuning/YawSigmaSingleDeg", 10.0);
+    SmartDashboard.setDefaultNumber("VisionTuning/YawSigmaMultiDeg", 4.0);
   }
 
   @Override
@@ -130,10 +135,11 @@ public class Vision extends SubsystemBase {
       return;
     }
 
-    // Maximus-style direct fusion near tags. MT1 is independent of the old yaw,
-    // so prefer it at close range; MT2 remains available and preferred at long range.
+    // Prefer independent MT1 yaw on every accepted frame with reliable heading, even at distance.
+    // MT2 uses supplied robot yaw, so it is only an XY fallback. Never fuse both copies of a frame.
     boolean mt1Close = mt1.equals("None") && isDirectDistance(inputs.distanciaMediaTagsMegaTag1);
-    if (mt1Close || (!mt2.equals("None") && mt1.equals("None"))) {
+    boolean mt1Heading = mt1.equals("None") && trustedMt1Heading();
+    if (VisionFusionPolicy.preferMegaTag1(mt1.equals("None"), mt1Close, mt1Heading, mt2.equals("None"))) {
       int tags = inputs.quantidadeTagsMegaTag1;
       double distance = inputs.distanciaMediaTagsMegaTag1;
       double sigmaXY = mt1Close
@@ -142,13 +148,10 @@ public class Vision extends SubsystemBase {
           : (tags >= 2 ? Constants.Vision.MT1_DESVIO_XY_MULTIPLAS_TAGS_METROS
               : Constants.Vision.MT1_DESVIO_XY_TAG_UNICA_METROS);
       // Missing/ambiguous fiducials can aid XY, but must never establish field yaw.
-      boolean headingTrusted = inputs.idsValidosMegaTag1 && (tags >= 2
-          || (distance <= Constants.Vision.DISTANCIA_MAXIMA_TAG_UNICA_HEADING_METROS
-              && knownGoodAmbiguity(inputs.ambiguidadeMinimaMegaTag1,
-                  Constants.Vision.AMBIGUIDADE_MAXIMA_TAG_UNICA_HEADING)));
+      boolean headingTrusted = mt1Heading;
       double sigmaTheta = headingTrusted
-          ? (tags >= 2 ? Constants.Vision.MT1_DESVIO_THETA_MULTIPLAS_TAGS_RAD
-              : Constants.Vision.MT1_DESVIO_THETA_TAG_UNICA_RAD)
+          ? Math.toRadians(tags >= 2 ? tuning("YawSigmaMultiDeg", 4.0, 2.0, 30.0)
+              : tuning("YawSigmaSingleDeg", 10.0, 5.0, 45.0))
           : Constants.Vision.MT2_DESVIO_THETA_RAD;
       fuse(inputs.poseMegaTag1, inputs.timestampMegaTag1, sigmaXY, sigmaTheta,
           mt1Close ? "MegaTag1-Direct" : "MegaTag1");
@@ -163,7 +166,20 @@ public class Vision extends SubsystemBase {
     }
   }
 
+  private boolean trustedMt1Heading() {
+    return VisionFusionPolicy.trustedHeading(inputs.idsValidosMegaTag1, inputs.quantidadeTagsMegaTag1,
+        inputs.distanciaMediaTagsMegaTag1, inputs.ambiguidadeMinimaMegaTag1,
+        Constants.Vision.DISTANCIA_MAXIMA_TAG_UNICA_HEADING_METROS,
+        Constants.Vision.AMBIGUIDADE_MAXIMA_TAG_UNICA_HEADING);
+  }
+
+  private static double tuning(String key, double fallback, double min, double max) {
+    double value = SmartDashboard.getNumber("VisionTuning/" + key, fallback);
+    return Double.isFinite(value) ? edu.wpi.first.math.MathUtil.clamp(value, min, max) : fallback;
+  }
+
   private void fuse(Pose2d pose, double timestamp, double sigmaXY, double sigmaTheta, String source) {
+    sigmaXY *= tuning("XYScale", 1.0, 0.5, 5.0);
     Pose2d before = drive.getPose();
     drive.adicionarMedicaoVisao(pose, timestamp, sigmaXY, sigmaXY, sigmaTheta);
     ultimoTimestampAceito = timestamp;
@@ -171,6 +187,14 @@ public class Vision extends SubsystemBase {
     Logger.recordOutput("Vision/Fusion/PoseAfter", drive.getPose());
     Logger.recordOutput("Vision/Fusion/SigmaXY", sigmaXY);
     Logger.recordOutput("Vision/Fusion/SigmaTheta", sigmaTheta);
+    SmartDashboard.putNumber("VisionTuning/AppliedSigmaXYM", sigmaXY);
+    SmartDashboard.putNumber("VisionTuning/AppliedSigmaYawDeg", Math.toDegrees(sigmaTheta));
+    SmartDashboard.putNumber("VisionTuning/YawCorrectionDeg", drive.getHeading().minus(before.getRotation()).getDegrees());
+    SmartDashboard.putNumber("VisionTuning/CameraYawDeg", pose.getRotation().getDegrees());
+    SmartDashboard.putNumber("VisionTuning/EstimatedYawDeg", drive.getHeading().getDegrees());
+    boolean yawFused = sigmaTheta < 1000.0;
+    if (yawFused) { lastYawFusionTimestamp = timestamp; yawFusionCount++; }
+    SmartDashboard.putBoolean("VisionTuning/YawFused", yawFused);
     publishResult(true, source, "None");
   }
 
@@ -195,6 +219,11 @@ public class Vision extends SubsystemBase {
     SmartDashboard.putString("Vision/RejectionReason", reason);
     SmartDashboard.putString("Vision/AcceptedSource", source);
     SmartDashboard.putBoolean("Vision/Accepted", accepted);
+    if (!accepted) SmartDashboard.putBoolean("VisionTuning/YawFused", false);
+    SmartDashboard.putNumber("VisionTuning/YawFusionCount", yawFusionCount);
+    SmartDashboard.putNumber("VisionTuning/LastYawAgeS", lastYawFusionTimestamp < 0 ? -1.0
+        : Math.max(0.0, Timer.getFPGATimestamp() - lastYawFusionTimestamp));
+    SmartDashboard.putNumber("VisionTuning/EstimatedYawDeg", drive.getHeading().getDegrees());
   }
 
   private void publishRelocalization() {
@@ -243,28 +272,10 @@ public class Vision extends SubsystemBase {
         > Constants.Vision.VELOCIDADE_ANGULAR_MAXIMA_PARA_VISAO_RAD_S) return "YawRate";
     var historical = drive.getPoseAtTimestamp(timestamp);
     if (historical.isEmpty()) return "NoOdometryAtTimestamp";
-    if (DriverStation.isAutonomousEnabled()) {
-      double error = pose.getTranslation().getDistance(historical.get().getTranslation());
-      double angleError = pose.getRotation().minus(historical.get().getRotation()).getDegrees();
-      boolean headingTrusted = !megaTag2 && inputs.idsValidosMegaTag1 && (tags >= 2
-          || (distance <= Constants.Vision.DISTANCIA_MAXIMA_TAG_UNICA_HEADING_METROS
-              && knownGoodAmbiguity(ambiguity, Constants.Vision.AMBIGUIDADE_MAXIMA_TAG_UNICA_HEADING)));
-      return autonomousInnovationRejection(error, angleError, tags, headingTrusted);
-    }
     if (!megaTag2 && isDirectDistance(distance)) return "None";
     double error = pose.getTranslation().getDistance(historical.get().getTranslation());
     double tolerance = Math.max(1.0, distance * (tags >= 2 ? 1.5 : 1.0));
     if (error > tolerance) return "OdometryInnovationTooLarge";
-    return "None";
-  }
-
-  /** Conservative starting gates for auto, independent of teleop absolute relocalization. */
-  static String autonomousInnovationRejection(double translationM, double headingDeg,
-      int tags, boolean headingTrusted) {
-    if (!Double.isFinite(translationM) || translationM < 0 || tags < 1
-        || translationM > (tags >= 2 ? 0.75 : 0.50)) return "AutoOdometryInnovationTooLarge";
-    if (headingTrusted && (!Double.isFinite(headingDeg) || Math.abs(headingDeg) > 20.0))
-      return "AutoHeadingInnovationTooLarge";
     return "None";
   }
 
@@ -381,6 +392,8 @@ public class Vision extends SubsystemBase {
     drive.relocalizeFromVision(resetPose);
     ultimoTimestampAceito = now; // prevent fusing captures made before the reset
     lastRelocalizationReset = now;
+    if (headingTrusted) { lastYawFusionTimestamp = timestamp; yawFusionCount++; }
+    SmartDashboard.putBoolean("VisionTuning/YawFused", headingTrusted);
     relocalizationPending = false;
     relocalizationStatus = headingTrusted ? "Success" : "SuccessTranslationOnly";
     return true;

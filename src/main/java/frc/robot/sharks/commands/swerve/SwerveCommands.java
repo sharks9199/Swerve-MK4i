@@ -17,6 +17,7 @@ import frc.robot.sharks.subsystems.swerve.control.SnapController;
 import frc.robot.sharks.subsystems.swerve.control.TranslationSlewLimiter;
 
 import java.util.function.DoubleSupplier;
+import java.util.function.BooleanSupplier;
 import org.littletonrobotics.junction.Logger;
 
 /** Factory methods for swerve drivetrain commands. */
@@ -31,9 +32,8 @@ public final class SwerveCommands {
    * <ul>
    *   <li>Translation input is shaped by a {@link SnapController} and rate-limited centrally by Drive.
    *   <li>Manual rotation input has priority and disables heading hold.
-   *   <li>When translating without rotation input, the heading is held by the {@link
-   *       HeadingController}.
-   *   <li>When the sticks are idle, the heading controller is disabled and the robot stops turning.
+   *   <li>Heading hold is opt-in while R3 is held and manual rotation is neutral.
+   *   <li>Releasing R3 disables heading hold.
    * </ul>
    *
    * @param drive the drive subsystem
@@ -48,8 +48,11 @@ public final class SwerveCommands {
       HeadingController headingController,
       DoubleSupplier frenteTras,
       DoubleSupplier lateral,
-      DoubleSupplier rotacao) {
+      DoubleSupplier rotacao, BooleanSupplier holdHeading) {
     SnapController inputProcessor = new SnapController();
+    inputProcessor.publicarTuning();
+    // Change driver reference only with sticks neutral; never surprise an operator in motion.
+    final boolean[] robotRelativeFallback = {false};
     TranslationSlewLimiter translationLimiter =
         new TranslationSlewLimiter(
             Constants.Swerve.ACELERACAO_MAXIMA_MPS2, Constants.Swerve.PERIODO_CONTROLE_SEGUNDOS);
@@ -66,7 +69,9 @@ public final class SwerveCommands {
                 inputProcessor.reset();
                 translationLimiter.reset(Translation2d.kZero);
                 omegaLimiter.reset(0.0);
-                drive.stop();
+                SmartDashboard.putBoolean("HeadingTuning/Active", false);
+                SmartDashboard.putBoolean("HeadingTuning/Requested", false);
+                drive.sctStop(); // no steering hold outside Teleop or with invalid controls
                 return;
               }
 
@@ -74,8 +79,25 @@ public final class SwerveCommands {
               double rawLateral = lateral.getAsDouble();
               double rawRotation = rotacao.getAsDouble();
 
+              if (!Double.isFinite(rawLongitudinal) || !Double.isFinite(rawLateral) || !Double.isFinite(rawRotation)) {
+                headingController.desativar();
+                inputProcessor.reset();
+                translationLimiter.reset(Translation2d.kZero);
+                omegaLimiter.reset(0.0);
+                SmartDashboard.putBoolean("HeadingTuning/Active", false);
+                SmartDashboard.putBoolean("HeadingTuning/Requested", false);
+                drive.sctStop();
+                return;
+              }
+              inputProcessor.atualizarTuning();
               Translation2d translation = inputProcessor.process(rawLongitudinal, rawLateral);
-              boolean transladando = translation.getNorm() > 1e-6;
+              boolean fieldAvailable = drive.isFieldHeadingAvailable();
+              if (Math.hypot(rawLongitudinal, rawLateral) <= 0.07 && Math.abs(rawRotation) <= Constants.Swerve.DEADBAND_JOYSTICK) {
+                robotRelativeFallback[0] = !fieldAvailable;
+              }
+              SmartDashboard.putBoolean("DriveTuning/RobotRelativeFallback", robotRelativeFallback[0]);
+              boolean headingRequested = holdHeading.getAsBoolean() && fieldAvailable && !robotRelativeFallback[0];
+              SmartDashboard.putBoolean("HeadingTuning/Requested", holdHeading.getAsBoolean());
 
               double rotationInput =
                   MathUtil.applyDeadband(rawRotation, Constants.Swerve.DEADBAND_JOYSTICK);
@@ -84,19 +106,20 @@ public final class SwerveCommands {
               rotationInput = Math.copySign(rotationInput * rotationInput, rotationInput);
 
               double targetOmega;
+              if (!headingRequested && headingController.estaAtivo()) omegaLimiter.reset(0.0);
               if (giroManual) {
 
                 headingController.desativar();
                 targetOmega = rotationInput * drive.getVelocidadeAngularMaximaAtual();
-              } else if (!transladando) {
+              } else if (!headingRequested) {
 
                 headingController.desativar();
                 targetOmega = 0.0;
               } else {
 
                 if (!headingController.estaAtivo()) {
-                  if (Math.abs(drive.getYawVelocityRadPerSec())
-                      <= Constants.Heading.TOLERANCIA_VELOCIDADE_RAD_S) {
+                  if (Double.isFinite(drive.getYawVelocityRadPerSec())
+                      && Math.abs(drive.getYawVelocityRadPerSec()) <= headingController.getVelocityToleranceRadS()) {
                     headingController.segurarHeadingAtual(
                         drive.getHeading(), drive.getYawVelocityRadPerSec());
                   }
@@ -108,13 +131,15 @@ public final class SwerveCommands {
               }
 
               Translation2d targetVelocity =
-                  translation.times(drive.getVelocidadeMaximaAtual());
+                  translation.times(fieldAvailable && !robotRelativeFallback[0] ? drive.getVelocidadeMaximaAtual()
+                      : Math.min(0.75, drive.getVelocidadeMaximaAtual()));
 
               Translation2d velocity = translationLimiter.calculate(
                   targetVelocity, drive.getAceleracaoMaximaAtual());
 
               // Clamp immediately when slow mode reduces the allowed velocity.
-              double limiteVelocidade = drive.getVelocidadeMaximaAtual();
+              double limiteVelocidade = fieldAvailable && !robotRelativeFallback[0] ? drive.getVelocidadeMaximaAtual()
+                  : Math.min(0.75, drive.getVelocidadeMaximaAtual());
               if (velocity.getNorm() > limiteVelocidade) {
                 velocity = velocity.times(limiteVelocidade / velocity.getNorm());
                 translationLimiter.reset(velocity);
@@ -131,7 +156,9 @@ public final class SwerveCommands {
               omegaLimiter.reset(omega);
 
               drive.runVelocity(
-                  ChassisSpeeds.fromFieldRelativeSpeeds(vx, vy, omega, drive.getRotation()));
+                  !robotRelativeFallback[0]
+                      ? ChassisSpeeds.fromFieldRelativeSpeeds(vx, vy, omega, drive.getRotation())
+                      : new ChassisSpeeds(vx, vy, omega));
 
               headingController.atualizarDashboard(drive.getHeading(), omega, drive.getYawVelocityRadPerSec());
 
@@ -160,6 +187,10 @@ public final class SwerveCommands {
               inputProcessor.reset();
               translationLimiter.reset(Translation2d.kZero);
               omegaLimiter.reset(0.0);
+              SmartDashboard.putBoolean("HeadingTuning/Active", false);
+              SmartDashboard.putBoolean("HeadingTuning/Requested", false);
+              robotRelativeFallback[0] = false;
+              SmartDashboard.putBoolean("DriveTuning/RobotRelativeFallback", false);
               drive.stop();
             });
   }

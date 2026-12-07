@@ -13,5 +13,7 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+      - name: SCT dependency-free math checks
+        run: bash tools/sct/selftest.sh
       - name: Compile and run unit tests
         run: bash gradlew test build --no-daemon

@@ -27,7 +27,7 @@ import static edu.wpi.first.units.Units.Seconds;
    */
   public class Robot extends LoggedRobot {
     private Command m_autonomousCommand;
-    private boolean autonomousRunActive;
+    private boolean autoActive;
 
     private final RobotContainer m_robotContainer;
 
@@ -61,16 +61,17 @@ import static edu.wpi.first.units.Units.Seconds;
     public void robotPeriodic() {
       CommandScheduler.getInstance().run();
       m_robotContainer.atualizarRearmeSeguranca();
-      if (DriverStation.isAutonomousEnabled() && autonomousRunActive) {
-        if (m_robotContainer.isDriveSafetyBlocked()) m_robotContainer.abortAutonomous("DriveSafety");
-        // A failing child can initialize the next sequential command during the scheduler tick.
-        // Drive's latch already blocks its outputs; cancel the top-level auto before another tick.
-        if (m_robotContainer.isAutonomousFailed() && m_autonomousCommand != null) {
+      m_robotContainer.atualizarSCT();
+      if (DriverStation.isAutonomousEnabled() && autoActive && m_autonomousCommand != null) {
+        if (m_robotContainer.isDriveSafetyBlocked()) {
           m_autonomousCommand.cancel();
-        }
-        if (m_autonomousCommand == null || !m_autonomousCommand.isScheduled()) {
-          autonomousRunActive = false;
           m_robotContainer.aoFinalizarAutonomo();
+          autoActive = false;
+          SmartDashboard.putString("Autonomo/Status", "Interrompido: seguranca");
+        } else if (!m_autonomousCommand.isScheduled()) {
+          m_robotContainer.aoFinalizarAutonomo();
+          autoActive = false;
+          SmartDashboard.putString("Autonomo/Status", "Comando encerrado; confira erro final");
         }
       }
       m_robotContainer.atualizarPosesPeloControle();
@@ -91,7 +92,7 @@ import static edu.wpi.first.units.Units.Seconds;
     }
 
     @Override
-    public void disabledInit() {}
+    public void disabledInit() { m_robotContainer.cancelarSCT(); autoActive = false; }
 
     @Override
     public void disabledPeriodic() {}
@@ -102,16 +103,14 @@ import static edu.wpi.first.units.Units.Seconds;
     /** Schedules the autonomous command selected on the dashboard, if any. */
     @Override
     public void autonomousInit() {
+      m_robotContainer.cancelarSCT();
       m_robotContainer.aoIniciarAutonomo();
       m_autonomousCommand = m_robotContainer.getAutonomousCommand();
 
-      autonomousRunActive = true;
-      if (m_robotContainer.isDriveSafetyBlocked()) {
-        m_robotContainer.abortAutonomous("DriveSafetyAtStart");
-        autonomousRunActive = false;
-        m_robotContainer.aoFinalizarAutonomo();
-      } else if (m_autonomousCommand != null) {
+      if (m_autonomousCommand != null) {
         CommandScheduler.getInstance().schedule(m_autonomousCommand);
+        autoActive = m_autonomousCommand.isScheduled();
+        SmartDashboard.putString("Autonomo/Status", autoActive ? "Em execucao" : "Nao agendado");
       }
     }
 
@@ -121,7 +120,7 @@ import static edu.wpi.first.units.Units.Seconds;
     /** Releases the heading controller and path target so teleop starts from a clean state. */
     @Override
     public void autonomousExit() {
-      autonomousRunActive = false;
+      autoActive = false;
       if (m_autonomousCommand != null) {
         m_autonomousCommand.cancel();
       }
@@ -131,6 +130,7 @@ import static edu.wpi.first.units.Units.Seconds;
     /** Cancels the autonomous command so that the driver takes over immediately. */
     @Override
     public void teleopInit() {
+      m_robotContainer.cancelarSCT();
       if (m_autonomousCommand != null) {
         m_autonomousCommand.cancel();
       }
@@ -152,6 +152,6 @@ import static edu.wpi.first.units.Units.Seconds;
     public void testPeriodic() {}
 
     @Override
-    public void testExit() {}
+    public void testExit() { m_robotContainer.cancelarSCT(); }
 
   }

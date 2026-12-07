@@ -48,6 +48,7 @@ public final class HeadingController {
   /** Creates the controller and publishes default tuning values to the dashboard. */
   public HeadingController() {
     controller.enableContinuousInput(-Math.PI, Math.PI);
+    controller.setIntegratorRange(-0.5, 0.5);
 
     controller.setTolerance(toleranciaPosicaoRad, toleranciaVelocidadeRadS);
 
@@ -117,11 +118,17 @@ public final class HeadingController {
    *
    * @param correcao rotation to add to the current goal
    */
-  public void aplicarCorrecaoReferencia(Rotation2d correcao) {
+  public void aplicarCorrecaoReferencia(Rotation2d correcao, Rotation2d headingAtual, double yawRate) {
     if (!ativo || Math.abs(correcao.getRadians()) < 1e-9) {
       return;
     }
+    if (!Double.isFinite(yawRate) || !Double.isFinite(headingAtual.getRadians())) { desativar(); return; }
+    // A vision reference correction must not be interpreted as physical chassis rotation.
     headingAlvo = headingAlvo.plus(correcao);
+    if (Math.abs(correcao.getDegrees()) >= 1.0) {
+      var previous = controller.getSetpoint();
+      controller.reset(previous.position + correcao.getRadians(), previous.velocity);
+    }
     controller.setGoal(headingAlvo.getRadians());
   }
 
@@ -185,6 +192,7 @@ public final class HeadingController {
     }
 
     SmartDashboard.putBoolean(DASHBOARD + "Active", ativo);
+    SmartDashboard.putNumber(DASHBOARD + "MeasuredYawRateDegPerSec", Units.radiansToDegrees(yawRateRadS));
     SmartDashboard.putBoolean(DASHBOARD + "AtSetpoint", estaNoAlvo());
     SmartDashboard.putNumber(DASHBOARD + "CurrentHeadingDeg", headingAtual.getDegrees());
     SmartDashboard.putNumber(DASHBOARD + "TargetHeadingDeg", headingAlvo.getDegrees());
@@ -269,7 +277,12 @@ public final class HeadingController {
     toleranciaPosicaoRad = Units.degreesToRadians(toleranciaPosicaoDeg);
     toleranciaVelocidadeRadS = Units.degreesToRadians(toleranciaVelocidadeDegS);
     controller.setTolerance(toleranciaPosicaoRad, toleranciaVelocidadeRadS);
+    SmartDashboard.putNumber(DASHBOARD + "AppliedKP", kP);
+    SmartDashboard.putNumber(DASHBOARD + "AppliedKI", kI);
+    SmartDashboard.putNumber(DASHBOARD + "AppliedKD", kD);
   }
+
+  public double getVelocityToleranceRadS() { return toleranciaVelocidadeRadS; }
 
   /** Returns whether the controller currently holds a heading goal. */
   public boolean estaAtivo() {

@@ -100,13 +100,16 @@ public class ModuleIOSim implements ModuleIO {
     inputs.turnAbsolutePosition = new Rotation2d(turnPositionRad);
     inputs.turnPosition = new Rotation2d(turnPositionRad);
     inputs.turnVelocityRadPerSec = turnVelocityRad;
-    inputs.turnAppliedVolts = turnAppliedVolts;
+    inputs.turnAppliedVolts = turnAppliedVolts * (turnInverted ? -1.0 : 1.0);
     inputs.turnCurrentAmps = Math.abs(turnSim.getCurrentDrawAmps());
 
     inputs.odometryTimestamps = new double[] {Timer.getFPGATimestamp()};
     inputs.odometryDrivePositionsRad = new double[] {inputs.drivePositionRad};
     inputs.odometryTurnPositions = new Rotation2d[] {new Rotation2d(turnPositionRad)};
   }
+
+  @Override public void setSctDriveVolts(double volts) { setDriveOpenLoop(volts); }
+  @Override public void setSctTurnVolts(double volts) { setTurnOpenLoop(turnInverted ? -volts : volts); }
 
   @Override
   public void setDriveOpenLoop(double output) {

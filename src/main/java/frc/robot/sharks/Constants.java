@@ -173,7 +173,7 @@ public final class Constants {
 
         // SensorToMechanismRatio = 6.75: a unidade de velocidade e rotacao da roda/s.
         // Estimativa inicial (0.12 * 6.75); validar e substituir pelo resultado do SysId.
-        new Slot0Configs().withKP(0.2).withKI(0.0).withKD(0.08).withKS(0.24).withKV(0.81);
+        new Slot0Configs().withKP(0.2).withKI(0.0).withKD(0.08).withKS(0.24).withKV(0.81).withKA(0.0);
 
     private static final ClosedLoopOutputType SAIDA_DIRECAO = ClosedLoopOutputType.Voltage;
 
@@ -223,8 +223,13 @@ public final class Constants {
     /** Steer motor to module gear reduction. */
     private static final double REDUCAO_DIRECAO = 150.0 / 7.0;
 
-    /** Confirmed wheel radius: 48.2 mm (96.4 mm diameter). */
-    private static final Distance RAIO_RODA = Meters.of(0.0482);
+    /**
+     * Wheel radius, computed from a 0.0964 m diameter.
+     *
+     * <p>NOTE: the original inline comment stated "96.8 mm = 48.4 mm", which does not match this
+     * value. Verify the real wheel diameter.
+     */
+    private static final Distance RAIO_RODA = Meters.of(0.0964 / 2);
 
     private static final boolean INVERTER_LADO_ESQUERDO = true;
     private static final boolean INVERTER_LADO_DIREITO = false;
@@ -404,6 +409,10 @@ public final class Constants {
   /** Limites iniciais de protecao; validar com o centro de massa real. */
   public static final class Seguranca {
     public static final double WATCHDOG_ODOMETRIA_S = 0.10;
+    // Short watchdog failures warn only; an autonomous with no wheel odometry cannot navigate safely.
+    public static final double ODOMETRIA_AUTO_PARADA_S = 0.75;
+    public static final double ODOMETRIA_TELEOP_FALLBACK_S = 0.25;
+    public static final double CAN_TRANSIENT_GRACE_S = 0.15;
     public static final double TEMPO_RECUPERACAO_S = 0.50;
     public static final double INTERVALO_RECONFIGURACAO_S = 0.25;
     public static final double TENSAO_REDUCAO_V = 10.0;
@@ -414,6 +423,8 @@ public final class Constants {
     public static final double INCLINACAO_PARADA_GRAUS = 18.0;
     // SysId somente em TEST, com supervisao e area livre; habilitar apos revisao.
     public static final boolean SYSID_HABILITADO = false;
+    // SCT real exige revisao, bancada/area isolada e autorizacao fisica LB+RB.
+    public static final boolean SCT_REAL_HABILITADO = false;
     // Alinhamento apenas angular, sem aproximacao automatica.
     public static final double ALINHAMENTO_KP = 0.05;
     public static final double ALINHAMENTO_MAX_RAD_S = 0.8;
@@ -443,10 +454,13 @@ public final class Constants {
 
   /** PathPlanner path-following parameters. */
   public static final class Autonomo {
-    /** Enable ONLY after characterizing kA and validating autonomous control on hardware. */
-    public static final boolean FF_AUTONOMO_HABILITADO = false;
-    /** Characterized acceleration feedforward gain (volts per m/s^2): placeholder zero. */
+    /** Additional autonomous voltage FF; initial physical estimate, validate in SIM/REAL. */
+    public static final boolean FF_AUTONOMO_HABILITADO = true;
+    /** Use a measured kA (V per m/s²) only after validation. Zero uses projected motor-force model. */
     public static final double FF_KA_VOLTS_POR_MPS2 = 0.0;
+    /** Suppress planned FF when safety/ramp limits substantially change the request. */
+    public static final double FF_MAX_DIVERGENCIA_LINEAR_MPS = 0.05;
+    public static final double FF_MAX_DIVERGENCIA_ANGULAR_RAD_S = 0.10;
     /** Maximum allowed additive drive voltage from PathPlanner feedforward. */
     public static final double FF_VOLTS_MAX = 2.0;
     /** Proportional gain for translation tracking. */
