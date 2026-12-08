@@ -11,21 +11,9 @@
           }
         },
         {
-          "type": "named",
-          "data": {
-            "name": "Corrigir Path 1"
-          }
-        },
-        {
           "type": "path",
           "data": {
             "pathName": "Path 2"
-          }
-        },
-        {
-          "type": "named",
-          "data": {
-            "name": "Corrigir Path 2"
           }
         },
         {
@@ -35,21 +23,9 @@
           }
         },
         {
-          "type": "named",
-          "data": {
-            "name": "Corrigir Path 3"
-          }
-        },
-        {
           "type": "path",
           "data": {
             "pathName": "Path 4"
-          }
-        },
-        {
-          "type": "named",
-          "data": {
-            "name": "Corrigir Path 4"
           }
         }
       ]

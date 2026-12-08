@@ -105,7 +105,7 @@ public final class Constants {
     public static final double LIMITE_ALIMENTACAO_TRACAO_A = 35.0;
     public static final double LIMITE_ALIMENTACAO_DIRECAO_A = 20.0;
     // Ativar somente apos medir o sinal e a magnitude do acoplamento em cada modulo.
-    public static final boolean COMPENSAR_ACOPLAMENTO = false;
+    public static final boolean COMPENSAR_ACOPLAMENTO = true;
 
     // =======================================================================
     // SHARKS | AJUSTES PRINCIPAIS DE VELOCIDADE
@@ -115,13 +115,13 @@ public final class Constants {
     // =======================================================================
 
     /** Modo lento: velocidade linear maxima do centro do robo (m/s). */
-    public static final double VELOCIDADE_MAXIMA_MPS_LENTO = 2.65;
+    public static final double VELOCIDADE_MAXIMA_MPS_LENTO = 2.10;
 
     /** Modo lento: aceleracao linear maxima solicitada (m/s^2). */
     public static final double ACELERACAO_MAXIMA_MPS2_LENTO = 2.65;
 
     /** Modo rapido: velocidade linear maxima do centro do robo (m/s). */
-    public static final double VELOCIDADE_MAXIMA_MPS_RAPIDO = 5.30;
+    public static final double VELOCIDADE_MAXIMA_MPS_RAPIDO = 4.20;
 
     /** Modo rapido: aceleracao linear maxima solicitada (m/s^2). */
     public static final double ACELERACAO_MAXIMA_MPS2_RAPIDO = 5.30;
@@ -138,8 +138,8 @@ public final class Constants {
     public static final double ACELERACAO_ANGULAR_MAXIMA_RAD_S2 =
         Units.degreesToRadians(360.0);
 
-    /** Limite fisico TEORICO a 12 V; nao equivale a velocidade validada em campo. */
-    public static final double VELOCIDADE_MAXIMA_FISICA_ESTIMADA_MPS = 5.30;
+    /** Limite operacional estimado: MK4i L2, Kraken X60, raio 48.2 mm. Validar em campo. */
+    public static final double VELOCIDADE_MAXIMA_FISICA_ESTIMADA_MPS = 4.20;
 
     /** Valor global de referencia para diagnosticos e configuracoes legadas. */
     public static final double VELOCIDADE_MAXIMA_MPS =
@@ -211,10 +211,10 @@ public final class Constants {
                     .withMountPosePitch(OffsetsConstants.Pigeon.PITCH)
                     .withMountPoseRoll(OffsetsConstants.Pigeon.ROLL));
 
-    /** Theoretical free speed of the drivetrain at 12 V. */
+    /** Estimated usable drivetrain speed at 12 V; not a measured free speed. */
     public static final LinearVelocity VELOCIDADE_FISICA_A_12V = MetersPerSecond.of(VELOCIDADE_MAXIMA_FISICA_ESTIMADA_MPS);
 
-    /** Coupling ratio between the steer and drive shafts. */
+    /** Nominal rotor rotations per module azimuth rotation; validate sign and magnitude. */
     private static final double RELACAO_ACOPLAMENTO = 25.0 / 7.0;
 
     /** Drive motor to wheel gear reduction. */
@@ -229,7 +229,7 @@ public final class Constants {
      * <p>NOTE: the original inline comment stated "96.8 mm = 48.4 mm", which does not match this
      * value. Verify the real wheel diameter.
      */
-    private static final Distance RAIO_RODA = Meters.of(0.0964 / 2);
+    private static final Distance RAIO_RODA = Meters.of(0.0508);
 
     private static final boolean INVERTER_LADO_ESQUERDO = true;
     private static final boolean INVERTER_LADO_DIREITO = false;
@@ -453,21 +453,21 @@ public final class Constants {
   /** PathPlanner path-following parameters. */
   public static final class Autonomo {
     /** Additional autonomous voltage FF; initial physical estimate, validate in SIM/REAL. */
-    public static final boolean FF_AUTONOMO_HABILITADO = true;
+    public static final boolean FF_AUTONOMO_HABILITADO = false;
     /** Use a measured kA (V per m/s²) only after validation. Zero uses projected motor-force model. */
     public static final double FF_KA_VOLTS_POR_MPS2 = 0.0;
     /** Suppress planned FF when safety/ramp limits substantially change the request. */
-    public static final double FF_MAX_DIVERGENCIA_LINEAR_MPS = 0.05;
-    public static final double FF_MAX_DIVERGENCIA_ANGULAR_RAD_S = 0.10;
+    public static final double FF_MAX_DIVERGENCIA_LINEAR_MPS = 0.02;
+    public static final double FF_MAX_DIVERGENCIA_ANGULAR_RAD_S = 0.5;
     /** Maximum allowed additive drive voltage from PathPlanner feedforward. */
-    public static final double FF_VOLTS_MAX = 2.0;
+    public static final double FF_VOLTS_MAX = 3.0;
     /** Proportional gain for translation tracking. */
-    public static final double KP_TRANSLACAO = 5.0;
+    public static final double KP_TRANSLACAO = 5.4;
 
     /** Proportional gain for rotation tracking. */
-    public static final double KP_ROTACAO = 5.0;
+    public static final double KP_ROTACAO = 5.01;
 
-    /** Wheel coefficient of friction against the carpet. */
+    /** Initial estimated wheel/carpet coefficient; keep synchronized with PathPlanner settings. */
     public static final double COEFICIENTE_ATRITO_RODA = 1.1;
 
     // Limites independentes do modo lento/rapido do piloto. O perfil do PathPlanner
@@ -477,16 +477,16 @@ public final class Constants {
     public static final double MAX_OMEGA_RAD_S = Math.toRadians(180.0);
     public static final double MAX_ALPHA_RAD_S2 = Math.toRadians(360.0);
 
-    public static final double CORRECAO_KP_TRANSLACAO = 3.0;
+    public static final double CORRECAO_KP_TRANSLACAO = 2.5;
     public static final double CORRECAO_KP_ROTACAO = 4.0;
     public static final double CORRECAO_MAX_MPS = 0.75;
     public static final double CORRECAO_MAX_OMEGA_RAD_S = Math.toRadians(90.0);
-    public static final double CORRECAO_TOLERANCIA_M = 0.04;
-    public static final double CORRECAO_TOLERANCIA_RAD = Math.toRadians(2.0);
-    public static final double CORRECAO_TOLERANCIA_MPS = 0.10;
-    public static final double CORRECAO_TOLERANCIA_OMEGA_RAD_S = Math.toRadians(8.0);
-    public static final int CORRECAO_CICLOS_ESTAVEIS = 5;
-    public static final double CORRECAO_TIMEOUT_S = 1.5;
+    public static final double CORRECAO_TOLERANCIA_M = 0.001;
+    public static final double CORRECAO_TOLERANCIA_RAD = Math.toRadians(0.1);
+    public static final double CORRECAO_TOLERANCIA_MPS = 0.01;
+    public static final double CORRECAO_TOLERANCIA_OMEGA_RAD_S = Math.toRadians(4.0);
+    public static final int CORRECAO_CICLOS_ESTAVEIS = 25;
+    public static final double CORRECAO_TIMEOUT_S = 2;
 
     private Autonomo() {}
   }
@@ -499,7 +499,7 @@ public final class Constants {
     public static final double AREA_PARADA_GAMEPIECE_PERCENT = 10.0;
     public static final double IDADE_MAXIMA_GAMEPIECE_S = 0.50;
     public static final edu.wpi.first.apriltag.AprilTagFields CAMPO =
-        edu.wpi.first.apriltag.AprilTagFields.k2026RebuiltWelded;
+        edu.wpi.first.apriltag.AprilTagFields.k2026RebuiltAndymark; //Preciso alterar quando lançar a temporada.
     /** NetworkTables name of the Limelight camera. */
     public static final String NOME_LIMELIGHT = "limelight";
 
