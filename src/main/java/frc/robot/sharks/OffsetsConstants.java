@@ -16,7 +16,7 @@ public final class OffsetsConstants {
   /** Driver-station orientation offset. */
   public static final class Driver {
     /** Field-relative "forward" direction as seen by the driver, in degrees. */
-    public static final double FRENTE_GRAUS = 0.0;
+    public static final double FRENTE_GRAUS = -90.0;
 
     private Driver() {}
   }
@@ -48,7 +48,7 @@ public final class OffsetsConstants {
 
   /** Pigeon 2 mounting orientation relative to the robot frame. */
   public static final class Pigeon {
-    public static final Angle YAW = Degrees.of(-90.0);
+    public static final Angle YAW = Degrees.of(0.0);
     public static final Angle PITCH = Degrees.of(0.0);
     public static final Angle ROLL = Degrees.of(0.0);
 
@@ -59,7 +59,7 @@ public final class OffsetsConstants {
      * already corrected. Keep this {@code false} to avoid applying the offset twice. If the robot's
      * heading is off by exactly the mounting yaw on the real robot, flip this value.
      */
-    public static final boolean APLICAR_OFFSET_NO_SOFTWARE = false;
+    public static final boolean APLICAR_OFFSET_NO_SOFTWARE = true;
 
     private Pigeon() {}
   }

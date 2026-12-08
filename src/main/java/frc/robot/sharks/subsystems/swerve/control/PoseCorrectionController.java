@@ -10,10 +10,33 @@ import frc.robot.sharks.Constants.Autonomo;
 public final class PoseCorrectionController {
   private PoseCorrectionController() {}
 
+  public record Config(
+      double kpTranslacao,
+      double kpRotacao,
+      double maxMps,
+      double maxOmegaRadS,
+      double toleranciaM,
+      double toleranciaRad) {
+    public static Config fromConstants() {
+      return new Config(
+          Autonomo.CORRECAO_KP_TRANSLACAO,
+          Autonomo.CORRECAO_KP_ROTACAO,
+          Autonomo.CORRECAO_MAX_MPS,
+          Autonomo.CORRECAO_MAX_OMEGA_RAD_S,
+          Autonomo.CORRECAO_TOLERANCIA_M,
+          Autonomo.CORRECAO_TOLERANCIA_RAD);
+    }
+  }
+
   public record Result(ChassisSpeeds speeds, double positionErrorM, double headingErrorRad,
       boolean settled) {}
 
   public static Result calculate(Pose2d current, Pose2d target, ChassisSpeeds measured) {
+    return calculate(current, target, measured, Config.fromConstants());
+  }
+
+  public static Result calculate(
+      Pose2d current, Pose2d target, ChassisSpeeds measured, Config config) {
     Translation2d error = target.getTranslation().minus(current.getTranslation());
     double distance = error.getNorm();
     double headingError = MathUtil.angleModulus(target.getRotation().getRadians()
@@ -24,16 +47,16 @@ public final class PoseCorrectionController {
       return new Result(new ChassisSpeeds(), distance, headingError, false);
     }
 
-    boolean positionOk = distance <= Autonomo.CORRECAO_TOLERANCIA_M;
-    boolean rotationOk = Math.abs(headingError) <= Autonomo.CORRECAO_TOLERANCIA_RAD;
+    boolean positionOk = distance <= config.toleranciaM();
+    boolean rotationOk = Math.abs(headingError) <= config.toleranciaRad();
     boolean settled = positionOk && rotationOk
         && measuredSpeed <= Autonomo.CORRECAO_TOLERANCIA_MPS
         && Math.abs(measured.omegaRadiansPerSecond) <= Autonomo.CORRECAO_TOLERANCIA_OMEGA_RAD_S;
 
     Translation2d fieldVelocity = positionOk ? Translation2d.kZero
-        : error.times(Math.min(Autonomo.CORRECAO_KP_TRANSLACAO, Autonomo.CORRECAO_MAX_MPS / distance));
-    double omega = rotationOk ? 0.0 : MathUtil.clamp(headingError * Autonomo.CORRECAO_KP_ROTACAO,
-        -Autonomo.CORRECAO_MAX_OMEGA_RAD_S, Autonomo.CORRECAO_MAX_OMEGA_RAD_S);
+        : error.times(Math.min(config.kpTranslacao(), config.maxMps() / distance));
+    double omega = rotationOk ? 0.0 : MathUtil.clamp(headingError * config.kpRotacao(),
+        -config.maxOmegaRadS(), config.maxOmegaRadS());
     return new Result(ChassisSpeeds.fromFieldRelativeSpeeds(fieldVelocity.getX(), fieldVelocity.getY(),
         omega, current.getRotation()), distance, headingError, settled);
   }

@@ -3,9 +3,7 @@ package frc.robot.sharks.subsystems.swerve;
 import static edu.wpi.first.units.Units.Degrees;
 
 import com.pathplanner.lib.auto.AutoBuilder;
-import com.pathplanner.lib.config.PIDConstants;
 import com.pathplanner.lib.config.RobotConfig;
-import com.pathplanner.lib.controllers.PPHolonomicDriveController;
 import com.pathplanner.lib.util.PathPlannerLogging;
 import com.pathplanner.lib.util.DriveFeedforwards;
 import edu.wpi.first.hal.FRCNetComm.tInstances;
@@ -35,9 +33,11 @@ import edu.wpi.first.wpilibj2.command.sysid.SysIdRoutine;
 import static edu.wpi.first.units.Units.Volts;
 import static edu.wpi.first.units.Units.Seconds;
 import static edu.wpi.first.units.Units.Second;
+import frc.robot.sharks.subsystems.swerve.control.AutoTuning;
 import frc.robot.sharks.subsystems.swerve.control.DriveSafety;
 import frc.robot.sharks.subsystems.swerve.control.DriveFaultPolicy;
 import frc.robot.sharks.subsystems.swerve.control.TranslationSlewLimiter;
+import frc.robot.sharks.subsystems.swerve.control.TunableHolonomicController;
 import edu.wpi.first.wpilibj.smartdashboard.Field2d;
 import edu.wpi.first.wpilibj.smartdashboard.SmartDashboard;
 import edu.wpi.first.wpilibj2.command.SubsystemBase;
@@ -142,6 +142,8 @@ public class Drive extends SubsystemBase {
   private double lastAutoOmega = 0.0;
   private double lastOdometryTimestamp = Double.NEGATIVE_INFINITY;
   private double firstOdometryTimestamp = Double.POSITIVE_INFINITY;
+  private final TunableHolonomicController autoController = new TunableHolonomicController();
+  private AutoTuning.Settings autoTuning = AutoTuning.defaults();
 
 
   /**
@@ -185,6 +187,9 @@ public class Drive extends SubsystemBase {
       }
     });
 
+    AutoTuning.publicarDefaults();
+    atualizarTuningAutonomo();
+
     try {
       configurarAutonomo();
       SmartDashboard.putBoolean("Autonomo/ConfigReady", true);
@@ -195,8 +200,7 @@ public class Drive extends SubsystemBase {
           "Falha ao configurar o autonomo: " + e.getMessage(), e.getStackTrace());
     }
 
-    SmartDashboard.putString("Autonomo/FFModelo", !Constants.Autonomo.FF_AUTONOMO_HABILITADO ? "Desativado" :
-        Constants.Autonomo.FF_KA_VOLTS_POR_MPS2 > 0 ? "kA caracterizado" : "Estimativa fisica Kraken X60");
+    SmartDashboard.putString("Autonomo/FFModelo", ffModeloLabel(autoTuning));
     SmartDashboard.putBoolean("Autonomo/FFPermitido", false);
     SmartDashboard.putString("Autonomo/Status", "Aguardando selecao e modo AUTO");
     for (int i = 0; i < 4; i++) SmartDashboard.putNumber("Autonomo/FFVolts/" + i, 0);
@@ -239,6 +243,26 @@ public class Drive extends SubsystemBase {
     };
   }
 
+  /** Reads live autonomous tuning values from Elastic/SmartDashboard and updates the controller. */
+  private void atualizarTuningAutonomo() {
+    autoTuning = AutoTuning.lerDoDashboard();
+    autoController.updateGains(
+        autoTuning.translationKP(),
+        autoTuning.translationKI(),
+        autoTuning.translationKD(),
+        autoTuning.rotationKP(),
+        autoTuning.rotationKI(),
+        autoTuning.rotationKD());
+    SmartDashboard.putString("Autonomo/FFModelo", ffModeloLabel(autoTuning));
+  }
+
+  private static String ffModeloLabel(AutoTuning.Settings settings) {
+    if (!settings.ffHabilitado()) {
+      return "Desativado";
+    }
+    return settings.ffKaVoltsPerMps2() > 0 ? "kA caracterizado" : "Estimativa fisica Kraken X60";
+  }
+
   /** Configures PathPlanner's {@link AutoBuilder} (holonomic path follower). */
   private void configurarAutonomo() throws Exception {
     // Fonte unica dos parametros fisicos do seguidor de trajetoria.
@@ -250,9 +274,7 @@ public class Drive extends SubsystemBase {
         this::setPose,
         this::getChassisSpeeds,
         (speeds, feedforwards) -> runVelocityAutonomo(speeds, feedforwards),
-        new PPHolonomicDriveController(
-            new PIDConstants(Constants.Autonomo.KP_TRANSLACAO, 0.0, 0.0),
-            new PIDConstants(Constants.Autonomo.KP_ROTACAO, 0.0, 0.0)),
+        autoController,
         config,
 
         Drive::isRedAlliance,

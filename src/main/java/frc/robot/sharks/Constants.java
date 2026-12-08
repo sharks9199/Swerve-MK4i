@@ -453,19 +453,19 @@ public final class Constants {
   /** PathPlanner path-following parameters. */
   public static final class Autonomo {
     /** Additional autonomous voltage FF; initial physical estimate, validate in SIM/REAL. */
-    public static final boolean FF_AUTONOMO_HABILITADO = false;
+    public static final boolean FF_AUTONOMO_HABILITADO = true;
     /** Use a measured kA (V per m/s²) only after validation. Zero uses projected motor-force model. */
-    public static final double FF_KA_VOLTS_POR_MPS2 = 0.0;
+    public static final double FF_KA_VOLTS_POR_MPS2 = 0.001;
     /** Suppress planned FF when safety/ramp limits substantially change the request. */
     public static final double FF_MAX_DIVERGENCIA_LINEAR_MPS = 0.02;
     public static final double FF_MAX_DIVERGENCIA_ANGULAR_RAD_S = 0.5;
     /** Maximum allowed additive drive voltage from PathPlanner feedforward. */
     public static final double FF_VOLTS_MAX = 3.0;
     /** Proportional gain for translation tracking. */
-    public static final double KP_TRANSLACAO = 5.4;
+    public static final double KP_TRANSLACAO = 9.5;
 
     /** Proportional gain for rotation tracking. */
-    public static final double KP_ROTACAO = 5.01;
+    public static final double KP_ROTACAO = 7.0;
 
     /** Initial estimated wheel/carpet coefficient; keep synchronized with PathPlanner settings. */
     public static final double COEFICIENTE_ATRITO_RODA = 1.1;
@@ -482,11 +482,11 @@ public final class Constants {
     public static final double CORRECAO_MAX_MPS = 0.75;
     public static final double CORRECAO_MAX_OMEGA_RAD_S = Math.toRadians(90.0);
     public static final double CORRECAO_TOLERANCIA_M = 0.001;
-    public static final double CORRECAO_TOLERANCIA_RAD = Math.toRadians(0.1);
+    public static final double CORRECAO_TOLERANCIA_RAD = Math.toRadians(1.5);
     public static final double CORRECAO_TOLERANCIA_MPS = 0.01;
     public static final double CORRECAO_TOLERANCIA_OMEGA_RAD_S = Math.toRadians(4.0);
     public static final int CORRECAO_CICLOS_ESTAVEIS = 25;
-    public static final double CORRECAO_TIMEOUT_S = 2;
+    public static final double CORRECAO_TIMEOUT_S = 3;
 
     private Autonomo() {}
   }

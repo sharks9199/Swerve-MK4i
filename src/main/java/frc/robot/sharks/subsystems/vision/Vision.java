@@ -11,6 +11,7 @@ import edu.wpi.first.wpilibj2.command.SubsystemBase;
 import frc.robot.LimelightHelpers;
 import frc.robot.sharks.Constants;
 import frc.robot.sharks.subsystems.swerve.Drive;
+import frc.robot.sharks.subsystems.swerve.control.AutoTuning;
 
 import org.littletonrobotics.junction.Logger;
 
@@ -59,6 +60,7 @@ public class Vision extends SubsystemBase {
     this.drive = drive;
     this.io = io;
     io.definirPipeline(PIPELINE_APRILTAG);
+    AutoTuning.publicarDefaults();
     SmartDashboard.setDefaultNumber("VisionTuning/XYScale", 1.0);
     SmartDashboard.setDefaultNumber("VisionTuning/YawSigmaSingleDeg", 10.0);
     SmartDashboard.setDefaultNumber("VisionTuning/YawSigmaMultiDeg", 4.0);
@@ -132,6 +134,11 @@ public class Vision extends SubsystemBase {
 
     if (trackingGamepiece || inputs.pipelineAtual != PIPELINE_APRILTAG) {
       publishResult(false, "None", trackingGamepiece ? "GamepieceTracking" : "WrongPipeline");
+      return;
+    }
+
+    if (DriverStation.isAutonomousEnabled() && !AutoTuning.usarVisaoNoAuto()) {
+      publishResult(false, "None", "DisabledInAutoTuning");
       return;
     }
 

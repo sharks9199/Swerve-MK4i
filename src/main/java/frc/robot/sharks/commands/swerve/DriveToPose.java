@@ -9,6 +9,7 @@ import edu.wpi.first.wpilibj.smartdashboard.SmartDashboard;
 import edu.wpi.first.wpilibj2.command.Command;
 import frc.robot.sharks.Constants.Autonomo;
 import frc.robot.sharks.subsystems.swerve.Drive;
+import frc.robot.sharks.subsystems.swerve.control.AutoTuning;
 import frc.robot.sharks.subsystems.swerve.control.PoseCorrectionController;
 import org.littletonrobotics.junction.Logger;
 
@@ -19,6 +20,7 @@ public final class DriveToPose extends Command {
   private final Timer timer = new Timer();
   private Pose2d target;
   private int stableCycles;
+  private double timeoutSeconds = Autonomo.CORRECAO_TIMEOUT_S;
 
   public DriveToPose(Drive drive, String pathName) {
     this.drive = drive;
@@ -31,6 +33,7 @@ public final class DriveToPose extends Command {
   public void initialize() {
     target = null;
     stableCycles = 0;
+    timeoutSeconds = AutoTuning.lerDoDashboard().correcaoTimeoutS();
     timer.restart();
     drive.stop();
     publishStatus("Iniciando");
@@ -68,7 +71,10 @@ public final class DriveToPose extends Command {
     }
     Pose2d current = drive.getPose();
     ChassisSpeeds measured = drive.getChassisSpeeds();
-    var result = PoseCorrectionController.calculate(current, target, measured);
+    var settings = AutoTuning.lerDoDashboard();
+    timeoutSeconds = settings.correcaoTimeoutS();
+    var result = PoseCorrectionController.calculate(
+        current, target, measured, settings.toCorrecaoConfig());
     stableCycles = result.settled() ? stableCycles + 1 : 0;
     drive.runVelocity(result.speeds());
     Logger.recordOutput("Autonomo/Correcao/ErroPosicaoM", result.positionErrorM());
@@ -81,7 +87,7 @@ public final class DriveToPose extends Command {
   public boolean isFinished() {
     return target == null || drive.isSafetyBlocked() || !DriverStation.isAutonomousEnabled()
         || stableCycles >= Autonomo.CORRECAO_CICLOS_ESTAVEIS
-        || timer.hasElapsed(Autonomo.CORRECAO_TIMEOUT_S);
+        || timer.hasElapsed(timeoutSeconds);
   }
 
   @Override
