@@ -231,8 +231,8 @@ public final class Constants {
      */
     private static final Distance RAIO_RODA = Meters.of(0.0508);
 
-    private static final boolean INVERTER_LADO_ESQUERDO = true;
-    private static final boolean INVERTER_LADO_DIREITO = false;
+    private static final boolean INVERTER_LADO_ESQUERDO_ANTIGO = true;
+    private static final boolean INVERTER_LADO_DIREITO_ANTIGO = false;
 
     /** CAN ID of the Pigeon 2. */
     private static final int ID_PIGEON = 22;
@@ -285,63 +285,65 @@ public final class Constants {
     private static final Distance MEIA_DISTANCIA_MODULOS =
         Meters.of(MEIA_DISTANCIA_ENTRE_RODAS_METROS);
 
-    /** Front-left module (steer 2, drive 1, encoder 9). */
+    // Limelight side is +X; the battery side is now +Y (left).
+    // Motor inversions stay with the PHYSICAL modules, not their new logical corners.
+    /** Front-left module (steer 4, drive 3, encoder 10). */
     public static final SwerveModuleConstants<
             TalonFXConfiguration, TalonFXConfiguration, CANcoderConfiguration>
         FRONT_LEFT =
             criarModulo(
-                2,
-                1,
-                9,
+                4,
+                3,
+                10,
                 OffsetsConstants.Swerve.FRENTE_ESQUERDA,
                 MEIA_DISTANCIA_MODULOS,
                 MEIA_DISTANCIA_MODULOS,
-                INVERTER_LADO_ESQUERDO,
+                INVERTER_LADO_DIREITO_ANTIGO,
                 true,
                 false);
 
-    /** Front-right module (steer 4, drive 3, encoder 10). */
+    /** Front-right module (steer 8, drive 7, encoder 12). */
     public static final SwerveModuleConstants<
             TalonFXConfiguration, TalonFXConfiguration, CANcoderConfiguration>
         FRONT_RIGHT =
             criarModulo(
-                4,
-                3,
-                10,
+                8,
+                7,
+                12,
                 OffsetsConstants.Swerve.FRENTE_DIREITA,
                 MEIA_DISTANCIA_MODULOS,
                 MEIA_DISTANCIA_MODULOS.unaryMinus(),
-                INVERTER_LADO_DIREITO,
+                INVERTER_LADO_DIREITO_ANTIGO,
                 true,
                 false);
 
-    /** Back-left module (steer 6, drive 5, encoder 11). */
+    /** Back-left module (steer 2, drive 1, encoder 9). */
     public static final SwerveModuleConstants<
             TalonFXConfiguration, TalonFXConfiguration, CANcoderConfiguration>
         BACK_LEFT =
             criarModulo(
-                6,
-                5,
-                11,
+                2,
+                1,
+                9,
                 OffsetsConstants.Swerve.TRAS_ESQUERDA,
                 MEIA_DISTANCIA_MODULOS.unaryMinus(),
                 MEIA_DISTANCIA_MODULOS,
-                INVERTER_LADO_ESQUERDO,
+                INVERTER_LADO_ESQUERDO_ANTIGO,
                 true,
                 false);
 
-    /** Back-right module (steer 8, drive 7, encoder 12). */
+    /** Back-right module (steer 6, drive 5, encoder 11). */
     public static final SwerveModuleConstants<
             TalonFXConfiguration, TalonFXConfiguration, CANcoderConfiguration>
         BACK_RIGHT =
             criarModulo(
-                8,
-                7,
-                12,
+                6,
+                5,
+                11,
                 OffsetsConstants.Swerve.TRAS_DIREITA,
                 MEIA_DISTANCIA_MODULOS.unaryMinus(),
                 MEIA_DISTANCIA_MODULOS.unaryMinus(),
-                INVERTER_LADO_DIREITO,
+                INVERTER_LADO_ESQUERDO_ANTIGO,
                 true,
                 false);
 

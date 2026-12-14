@@ -7,6 +7,7 @@ import edu.wpi.first.math.geometry.Transform2d;
 import edu.wpi.first.math.geometry.Translation2d;
 import edu.wpi.first.wpilibj.Timer;
 import frc.robot.sharks.Constants;
+import frc.robot.sharks.OffsetsConstants;
 
 import java.util.ArrayDeque;
 import java.util.Queue;
@@ -25,9 +26,12 @@ import java.util.function.Supplier;
  */
 public class VisionIOSim implements VisionIO {
 
-  /** Camera pose relative to the robot center (default: 0.3 m forward, facing forward). */
+  /** Camera pose in WPILib coordinates (+X forward, +Y left), from the .vpr calibration. */
   private static final Transform2d ROBOT_TO_CAMERA =
-      new Transform2d(new Translation2d(0.3, 0.0), Rotation2d.kZero);
+      new Transform2d(
+          new Translation2d(OffsetsConstants.Limelight.FRENTE_METROS,
+              -OffsetsConstants.Limelight.DIREITA_METROS),
+          Rotation2d.fromDegrees(OffsetsConstants.Limelight.YAW_GRAUS));
 
   /** Horizontal field of view, in degrees. */
   private static final double HORIZONTAL_FOV_DEG = 75.0;

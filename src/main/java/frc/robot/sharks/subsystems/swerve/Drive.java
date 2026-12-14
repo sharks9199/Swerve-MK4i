@@ -65,68 +65,75 @@ import org.littletonrobotics.junction.Logger;
 /**
  * Swerve drivetrain subsystem.
  *
- * <p>Owns the four {@link Module}s, the gyro and the pose estimator. It consumes high-frequency
- * odometry samples from {@link SwerveOdometry}, fuses vision measurements, exposes chassis-level
- * control ({@link #runVelocity}) and configures PathPlanner for autonomous path following.
+ * <p>
+ * Owns the four {@link Module}s, the gyro and the pose estimator. It consumes
+ * high-frequency
+ * odometry samples from {@link SwerveOdometry}, fuses vision measurements,
+ * exposes chassis-level
+ * control ({@link #runVelocity}) and configures PathPlanner for autonomous path
+ * following.
  */
 @SuppressWarnings("unused")
 public class Drive extends SubsystemBase {
 
   private final Field2d arena = new Field2d();
   /** Odometry sampling frequency, in Hz (250 on CAN FD, 100 on classic CAN). */
-  public static final double ODOMETRY_FREQUENCY =
-      Constants.Swerve.CAN_BUS.isNetworkFD() ? 250.0 : 100.0;
+  public static final double ODOMETRY_FREQUENCY = Constants.Swerve.CAN_BUS.isNetworkFD() ? 250.0 : 100.0;
 
-  /** Guards the odometry queues shared between the main loop and the odometry thread. */
+  /**
+   * Guards the odometry queues shared between the main loop and the odometry
+   * thread.
+   */
   static final Lock odometryLock = new ReentrantLock();
 
   private final GyroIO gyroIO;
   private final GyroIOInputsAutoLogged gyroInputs = new GyroIOInputsAutoLogged();
   /**
-   * Software yaw offset. Zero by default because the Pigeon 2 already applies its mount pose; see
+   * Software yaw offset. Zero by default because the Pigeon 2 already applies its
+   * mount pose; see
    * {@link OffsetsConstants.Pigeon#APLICAR_OFFSET_NO_SOFTWARE}.
    */
-  private final Rotation2d hardwareGyroOffset =
-      OffsetsConstants.Pigeon.APLICAR_OFFSET_NO_SOFTWARE
-          ? Rotation2d.fromDegrees(OffsetsConstants.Pigeon.YAW.in(Degrees))
-          : Rotation2d.kZero;
+  private final Rotation2d hardwareGyroOffset = OffsetsConstants.Pigeon.APLICAR_OFFSET_NO_SOFTWARE
+      ? Rotation2d.fromDegrees(OffsetsConstants.Pigeon.YAW.in(Degrees))
+      : Rotation2d.kZero;
   private final Module[] modules = new Module[4];
-  private final SwerveDriveKinematics kinematics =
-      new SwerveDriveKinematics(getModuleTranslations());
-  private final Alert gyroDisconnectedAlert =
-      new Alert(
-          "Gyro desconectado. O chassi está usando a cinemática como reserva.", AlertType.kWarning);
+  private final SwerveDriveKinematics kinematics = new SwerveDriveKinematics(getModuleTranslations());
+  private final Alert gyroDisconnectedAlert = new Alert(
+      "Gyro desconectado. O chassi está usando a cinemática como reserva.", AlertType.kWarning);
 
   private Rotation2d rawGyroRotation = new Rotation2d();
   private Rotation2d gyroRecoveryOffset = Rotation2d.kZero;
   private boolean gyroFallbackActive = false;
-  private final Alert diagnosticAlert = new Alert("Swerve: aviso de odometria/gyro; ver Drive/MotivoAviso", AlertType.kWarning);
-  private Rotation2d driverGyroOffset =
-      Rotation2d.fromDegrees(OffsetsConstants.Driver.FRENTE_GRAUS);
+  private final Alert diagnosticAlert = new Alert("Swerve: aviso de odometria/gyro; ver Drive/MotivoAviso",
+      AlertType.kWarning);
+  private Rotation2d driverGyroOffset = Rotation2d.fromDegrees(OffsetsConstants.Driver.FRENTE_GRAUS);
 
   // Inicia em modo lento; primeiro toque em A ativa o perfil rapido.
   private boolean modoLentoAtivo = true;
 
   private Rotation2d alvoHeadingAutonomo = null;
 
-  private Consumer<Rotation2d> headingCorrectionListener = correcao -> {};
+  private Consumer<Rotation2d> headingCorrectionListener = correcao -> {
+  };
 
   private SwerveModulePosition[] lastModulePositions = {
-    new SwerveModulePosition(),
-    new SwerveModulePosition(),
-    new SwerveModulePosition(),
-    new SwerveModulePosition()
+      new SwerveModulePosition(),
+      new SwerveModulePosition(),
+      new SwerveModulePosition(),
+      new SwerveModulePosition()
   };
-  private final SwerveDrivePoseEstimator poseEstimator =
-      new SwerveDrivePoseEstimator(kinematics, rawGyroRotation, lastModulePositions, new Pose2d());
+  private final SwerveDrivePoseEstimator poseEstimator = new SwerveDrivePoseEstimator(kinematics, rawGyroRotation,
+      lastModulePositions, new Pose2d());
 
-  // Simulated ground truth integrates physical simulated wheel velocities, never fused pose.
+  // Simulated ground truth integrates physical simulated wheel velocities, never
+  // fused pose.
   private final SimGroundTruth simulatedGroundTruth = new SimGroundTruth();
   private double lastSimulationTimestamp = Double.NaN;
   private boolean criticalSensorFault = Constants.MODO_ATUAL == Constants.Mode.REAL;
   private final DriveSafety safety = new DriveSafety();
   private final DriveFaultPolicy.ModuleWatchdog moduleWatchdog = new DriveFaultPolicy.ModuleWatchdog();
-  private final Alert safetyAlert = new Alert("Swerve bloqueado: verificar Drive/MotivoBloqueio no dashboard", AlertType.kError);
+  private final Alert safetyAlert = new Alert("Swerve bloqueado: verificar Drive/MotivoBloqueio no dashboard",
+      AlertType.kError);
   private double nextConfigurationRetry = 0.0;
   private int configurationRetryIndex = 0;
   private boolean rebaseOdometry = true;
@@ -145,15 +152,14 @@ public class Drive extends SubsystemBase {
   private final TunableHolonomicController autoController = new TunableHolonomicController();
   private AutoTuning.Settings autoTuning = AutoTuning.defaults();
 
-
   /**
    * Creates the drive subsystem.
    *
-   * @param gyroIO gyro hardware abstraction
-   * @param frontLeft front-left module IO
+   * @param gyroIO     gyro hardware abstraction
+   * @param frontLeft  front-left module IO
    * @param frontRight front-right module IO
-   * @param backLeft back-left module IO
-   * @param backRight back-right module IO
+   * @param backLeft   back-left module IO
+   * @param backRight  back-right module IO
    */
   public Drive(
       GyroIO gyroIO,
@@ -175,7 +181,7 @@ public class Drive extends SubsystemBase {
       @Override
       public void initSendable(SendableBuilder builder) {
         builder.setSmartDashboardType("SwerveDrive");
-        String[] nomes = {"Front Left", "Front Right", "Back Left", "Back Right"};
+        String[] nomes = { "Front Left", "Front Right", "Back Left", "Back Right" };
         for (int i = 0; i < modules.length; i++) {
           final int index = i;
           builder.addDoubleProperty(nomes[i] + " Angle",
@@ -203,7 +209,8 @@ public class Drive extends SubsystemBase {
     SmartDashboard.putString("Autonomo/FFModelo", ffModeloLabel(autoTuning));
     SmartDashboard.putBoolean("Autonomo/FFPermitido", false);
     SmartDashboard.putString("Autonomo/Status", "Aguardando selecao e modo AUTO");
-    for (int i = 0; i < 4; i++) SmartDashboard.putNumber("Autonomo/FFVolts/" + i, 0);
+    for (int i = 0; i < 4; i++)
+      SmartDashboard.putNumber("Autonomo/FFVolts/" + i, 0);
     SmartDashboard.putNumber("Chassi/Massa kg", Constants.Swerve.MASSA_COM_BATERIA_E_BUMPERS_KG);
     SmartDashboard.putNumber(
         "Chassi/Velocidade maxima configurada mps", Constants.Swerve.VELOCIDADE_MAXIMA_MPS);
@@ -213,37 +220,47 @@ public class Drive extends SubsystemBase {
   }
 
   /**
-   * Creates a {@link Drive} with the IO implementations matching the current runtime mode.
+   * Creates a {@link Drive} with the IO implementations matching the current
+   * runtime mode.
    *
    * @return the drive subsystem for {@code REAL}, {@code SIM} or {@code REPLAY}
    */
   public static Drive criarSwerve() {
     return switch (Constants.MODO_ATUAL) {
       case REAL ->
-          new Drive(
-              new GyroIOReal(),
-              new ModuleIOReal(TunerConstants.FrontLeft),
-              new ModuleIOReal(TunerConstants.FrontRight),
-              new ModuleIOReal(TunerConstants.BackLeft),
-              new ModuleIOReal(TunerConstants.BackRight));
+        new Drive(
+            new GyroIOReal(),
+            new ModuleIOReal(TunerConstants.FrontLeft),
+            new ModuleIOReal(TunerConstants.FrontRight),
+            new ModuleIOReal(TunerConstants.BackLeft),
+            new ModuleIOReal(TunerConstants.BackRight));
       case SIM ->
-          new Drive(
-              new GyroIO() {},
-              new ModuleIOSim(TunerConstants.FrontLeft),
-              new ModuleIOSim(TunerConstants.FrontRight),
-              new ModuleIOSim(TunerConstants.BackLeft),
-              new ModuleIOSim(TunerConstants.BackRight));
+        new Drive(
+            new GyroIO() {
+            },
+            new ModuleIOSim(TunerConstants.FrontLeft),
+            new ModuleIOSim(TunerConstants.FrontRight),
+            new ModuleIOSim(TunerConstants.BackLeft),
+            new ModuleIOSim(TunerConstants.BackRight));
       case REPLAY ->
-          new Drive(
-              new GyroIO() {},
-              new ModuleIO() {},
-              new ModuleIO() {},
-              new ModuleIO() {},
-              new ModuleIO() {});
+        new Drive(
+            new GyroIO() {
+            },
+            new ModuleIO() {
+            },
+            new ModuleIO() {
+            },
+            new ModuleIO() {
+            },
+            new ModuleIO() {
+            });
     };
   }
 
-  /** Reads live autonomous tuning values from Elastic/SmartDashboard and updates the controller. */
+  /**
+   * Reads live autonomous tuning values from Elastic/SmartDashboard and updates
+   * the controller.
+   */
   private void atualizarTuningAutonomo() {
     autoTuning = AutoTuning.lerDoDashboard();
     autoController.updateGains(
@@ -294,14 +311,18 @@ public class Drive extends SubsystemBase {
         });
   }
 
-  /** Warns if the navigation grid and the selected AprilTag field differ materially. */
+  /**
+   * Warns if the navigation grid and the selected AprilTag field differ
+   * materially.
+   */
   private void verificarDimensoesNavgrid() {
     try {
       var gridPath = edu.wpi.first.wpilibj.Filesystem.getDeployDirectory().toPath()
           .resolve("pathplanner/navgrid.json");
       String grid = java.nio.file.Files.readString(gridPath);
       var field = edu.wpi.first.apriltag.AprilTagFieldLayout.loadField(Constants.Vision.CAMPO);
-      // The navgrid is generated by PathPlanner; use the same JSON parser used by WPILib.
+      // The navgrid is generated by PathPlanner; use the same JSON parser used by
+      // WPILib.
       var dimensions = new com.fasterxml.jackson.databind.ObjectMapper().readTree(grid).path("field_size");
       double x = dimensions.path("x").asDouble(Double.NaN);
       double y = dimensions.path("y").asDouble(Double.NaN);
@@ -309,7 +330,9 @@ public class Drive extends SubsystemBase {
           && Math.abs(x - field.getFieldLength()) <= 0.10
           && Math.abs(y - field.getFieldWidth()) <= 0.10;
       SmartDashboard.putBoolean("Autonomo/NavgridDimensoesCompativeis", compatible);
-      if (!compatible) DriverStation.reportWarning("Navgrid e AprilTags: dimensoes diferentes; revise o mapa antes de usar pathfinding.", false);
+      if (!compatible)
+        DriverStation.reportWarning(
+            "Navgrid e AprilTags: dimensoes diferentes; revise o mapa antes de usar pathfinding.", false);
     } catch (Exception ex) {
       SmartDashboard.putBoolean("Autonomo/NavgridDimensoesCompativeis", false);
       DriverStation.reportWarning("Nao foi possivel verificar navgrid: " + ex.getMessage(), false);
@@ -326,39 +349,56 @@ public class Drive extends SubsystemBase {
 
   private void clearAutoFeedforward() {
     SmartDashboard.putBoolean("Autonomo/FFPermitido", false);
-    for (int i = 0; i < 4; i++) SmartDashboard.putNumber("Autonomo/FFVolts/" + i, 0);
+    for (int i = 0; i < 4; i++)
+      SmartDashboard.putNumber("Autonomo/FFVolts/" + i, 0);
     Logger.recordOutput("Autonomo/DriveFFPermitido", false);
     Logger.recordOutput("Autonomo/DriveFFVolts", new double[4]);
     Logger.recordOutput("Autonomo/DriveFFAppliedVolts", new double[4]);
   }
 
   /**
-   * Registers a callback that receives the heading correction caused by each vision measurement,
+   * Registers a callback that receives the heading correction caused by each
+   * vision measurement,
    * so a heading goal can be shifted consistently.
    *
-   * @param listener receives the rotation correction applied to the estimated pose
+   * @param listener receives the rotation correction applied to the estimated
+   *                 pose
    */
   public void setHeadingCorrectionListener(Consumer<Rotation2d> listener) {
-    this.headingCorrectionListener = listener != null ? listener : correcao -> {};
+    this.headingCorrectionListener = listener != null ? listener : correcao -> {
+    };
   }
 
-  /** Applies all three robot-relative speeds from PathPlanner, including rotation. */
+  /**
+   * Applies all three robot-relative speeds from PathPlanner, including rotation.
+   */
   private void runVelocityAutonomo(ChassisSpeeds speeds, DriveFeedforwards feedforwards) {
-    // PathPlanner supplies forces in robot coordinates and optional wheel acceleration.
+    // PathPlanner supplies forces in robot coordinates and optional wheel
+    // acceleration.
     // Convert only the extra effort: kS/kV remain in the TalonFX velocity loop.
-    if (!DriverStation.isAutonomousEnabled()) { stopImmediately(); return; }
-    if (speeds != null) Logger.recordOutput("Autonomo/OmegaPathPlannerRadS", speeds.omegaRadiansPerSecond);
+    if (!DriverStation.isAutonomousEnabled()) {
+      stopImmediately();
+      return;
+    }
+    if (speeds != null)
+      Logger.recordOutput("Autonomo/OmegaPathPlannerRadS", speeds.omegaRadiansPerSecond);
     runVelocity(speeds, feedforwards);
   }
 
-  /** Target for endpoint correction, using the same field overlay and heading telemetry. */
+  /**
+   * Target for endpoint correction, using the same field overlay and heading
+   * telemetry.
+   */
   public void publicarAlvoCorrecao(Pose2d pose) {
     alvoHeadingAutonomo = pose.getRotation();
     Logger.recordOutput("Autonomo/PoseAlvo", pose);
     arena.getObject("Alvo").setPose(pose);
   }
 
-  /** Publishes the actual PathPlanner heading target without applying teleop heading control. */
+  /**
+   * Publishes the actual PathPlanner heading target without applying teleop
+   * heading control.
+   */
   private void atualizarDashboardHeadingAutonomo() {
     Rotation2d atual = getHeading();
     Rotation2d alvo = alvoHeadingAutonomo != null ? alvoHeadingAutonomo : atual;
@@ -379,7 +419,8 @@ public class Drive extends SubsystemBase {
 
   @Override
   public void periodic() {
-    // Uma tentativa a cada intervalo, fora do lock de odometria e somente desabilitado.
+    // Uma tentativa a cada intervalo, fora do lock de odometria e somente
+    // desabilitado.
     if (Constants.MODO_ATUAL == Constants.Mode.REAL && DriverStation.isDisabled()
         && Timer.getFPGATimestamp() >= nextConfigurationRetry) {
       nextConfigurationRetry = Timer.getFPGATimestamp() + Constants.Seguranca.INTERVALO_RECONFIGURACAO_S;
@@ -439,7 +480,8 @@ public class Drive extends SubsystemBase {
         Constants.Seguranca.TENSAO_PARADA_V) : 1.0;
     tipFactor = (real && Constants.Seguranca.PROTECAO_INCLINACAO_ATIVA)
         ? DriveSafety.factor(tilt, Constants.Seguranca.INCLINACAO_REDUCAO_GRAUS,
-            Constants.Seguranca.INCLINACAO_PARADA_GRAUS) : 1.0;
+            Constants.Seguranca.INCLINACAO_PARADA_GRAUS)
+        : 1.0;
     boolean[] moduleHealth = getModuleHealth();
     boolean sensorFault = real && (DriveSensorHealth.criticalFault(gyroInputs.connected, moduleHealth)
         || !Double.isFinite(gyroInputs.yawVelocityRadPerSec));
@@ -453,13 +495,19 @@ public class Drive extends SubsystemBase {
         excessiveTilt, real && autoOdometryLost);
     boolean diagnosticWarning = real && (sensorFault || stale);
     StringBuilder faultReason = new StringBuilder();
-    if (moduleFault && real) faultReason.append("Modulo/CAN; ");
-    if (real && autoOdometryLost) faultReason.append("Odometria indisponivel no auto; ");
-    if (driverLost) faultReason.append("Controle; ");
-    if (lowPower) faultReason.append("Bateria; ");
-    if (excessiveTilt) faultReason.append("Inclinacao; ");
+    if (moduleFault && real)
+      faultReason.append("Modulo/CAN; ");
+    if (real && autoOdometryLost)
+      faultReason.append("Odometria indisponivel no auto; ");
+    if (driverLost)
+      faultReason.append("Controle; ");
+    if (lowPower)
+      faultReason.append("Bateria; ");
+    if (excessiveTilt)
+      faultReason.append("Inclinacao; ");
     safety.update(criticalSensorFault, DriverStation.isEnabled(), now);
-    if (isSafetyBlocked() || DriverStation.isDisabled()) stopImmediately();
+    if (isSafetyBlocked() || DriverStation.isDisabled())
+      stopImmediately();
     safetyAlert.set(isSafetyBlocked());
     diagnosticAlert.set(diagnosticWarning);
     String warningReason = (sensorFault ? "Sensores/CAN; " : "") + (stale ? "Odometria/Gyro atrasados; " : "");
@@ -467,7 +515,8 @@ public class Drive extends SubsystemBase {
     SmartDashboard.putString("Drive/MotivoAviso", diagnosticWarning ? warningReason : "Sem aviso");
     SmartDashboard.putBoolean("Drive/GyroFallback", gyroFallbackActive);
     SmartDashboard.putBoolean("Drive/FieldHeadingAvailable", isFieldHeadingAvailable());
-    SmartDashboard.putNumber("Drive/OdometryAgeS", Double.isFinite(lastOdometryTimestamp) ? Math.max(0, now-lastOdometryTimestamp) : -1.0);
+    SmartDashboard.putNumber("Drive/OdometryAgeS",
+        Double.isFinite(lastOdometryTimestamp) ? Math.max(0, now - lastOdometryTimestamp) : -1.0);
     Logger.recordOutput("Drive/DiagnosticWarning", diagnosticWarning);
     Logger.recordOutput("Drive/MotivoAviso", warningReason);
     Logger.recordOutput("Drive/GyroFallback", gyroFallbackActive);
@@ -486,13 +535,15 @@ public class Drive extends SubsystemBase {
     SmartDashboard.putBoolean("Drive/SafetyBlocked", isSafetyBlocked());
     SmartDashboard.putBoolean("Drive/FalhaSensoresCAN", sensorFault);
     SmartDashboard.putBoolean("Drive/OdometryWatchdog", stale);
-    SmartDashboard.putBoolean("Drive/DriverConnected", DriverStation.isJoystickConnected(Constants.Controles.PORTA_DRIVER));
+    SmartDashboard.putBoolean("Drive/DriverConnected",
+        DriverStation.isJoystickConnected(Constants.Controles.PORTA_DRIVER));
     SmartDashboard.putBoolean("Drive/LowBatteryFault", lowPower);
     SmartDashboard.putBoolean("Drive/ExcessiveTiltFault", excessiveTilt);
     SmartDashboard.putNumber("Drive/PitchDegrees", gyroInputs.pitchDegrees);
     SmartDashboard.putNumber("Drive/RollDegrees", gyroInputs.rollDegrees);
     SmartDashboard.putString("Drive/MotivoBloqueio", faultReason.length() > 0 ? faultReason.toString()
-        : isSafetyBlocked() ? (Constants.SEGURANCA_ATIVA ? "Aguardando BACK" : "Aguardando controle neutro") : "Sem falha");
+        : isSafetyBlocked() ? (Constants.SEGURANCA_ATIVA ? "Aguardando BACK" : "Aguardando controle neutro")
+            : "Sem falha");
     SmartDashboard.putBoolean("Drive/GyroConnected", gyroInputs.connected);
     for (int i = 0; i < modules.length; i++) {
       SmartDashboard.putBoolean("Drive/Module" + i + "/Healthy", moduleHealth[i]);
@@ -516,36 +567,41 @@ public class Drive extends SubsystemBase {
     Logger.recordOutput("Drive/Diagnostic/PhysicalPigeonYaw", gyroInputs.yawPosition);
     Logger.recordOutput("Drive/Diagnostic/GyroRecoveryOffsetDeg", gyroRecoveryOffset.getDegrees());
     SmartDashboard.putNumber("Drive/PhysicalYawDeg", gyroInputs.yawPosition.getDegrees());
+    SmartDashboard.putNumber("Drive/DriverHeadingDeg", getRotation().getDegrees());
+    Logger.recordOutput("Drive/Diagnostic/DriverHeadingDeg", getRotation().getDegrees());
     Logger.recordOutput("Drive/ModoLentoAtivo", modoLentoAtivo);
     Logger.recordOutput("Drive/LimiteLinearMps", getVelocidadeMaximaAtual());
     Logger.recordOutput("Drive/LimiteAngularRadS", getVelocidadeAngularMaximaAtual());
   }
 
   /**
-   * Updates the pose estimator with every odometry sample collected since the last cycle.
+   * Updates the pose estimator with every odometry sample collected since the
+   * last cycle.
    *
-   * <p>Only sample indices available for every module are used. Queues can occasionally contain
-   * different counts for one cycle; an early return here used to leave the odometry partially
+   * <p>
+   * Only sample indices available for every module are used. Queues can
+   * occasionally contain
+   * different counts for one cycle; an early return here used to leave the
+   * odometry partially
    * updated and could corrupt the next delta calculation.
    */
   private void atualizarOdometria() {
     if (Constants.MODO_ATUAL == Constants.Mode.REAL && rebaseOdometry
-        && !DriveFaultPolicy.modulesHealthy(getModuleHealth())) return;
+        && !DriveFaultPolicy.modulesHealthy(getModuleHealth()))
+      return;
     double[] timestamps = modules[0].getOdometryTimestamps();
     int sampleCount = timestamps.length;
     for (int modulo = 0; modulo < modules.length; modulo++) {
-      sampleCount =
+      sampleCount = Math.min(
+          sampleCount,
           Math.min(
-              sampleCount,
-              Math.min(
-                  modules[modulo].getOdometryTimestamps().length,
-                  modules[modulo].getOdometryPositions().length));
+              modules[modulo].getOdometryTimestamps().length,
+              modules[modulo].getOdometryPositions().length));
     }
 
-    boolean gyroSamplesAvailable =
-        gyroInputs.connected
-            && gyroInputs.odometryYawPositions.length >= sampleCount
-            && gyroInputs.odometryYawTimestamps.length >= sampleCount;
+    boolean gyroSamplesAvailable = gyroInputs.connected
+        && gyroInputs.odometryYawPositions.length >= sampleCount
+        && gyroInputs.odometryYawTimestamps.length >= sampleCount;
 
     int rejectedSamples = 0;
     for (int amostra = 0; amostra < sampleCount; amostra++) {
@@ -570,10 +626,9 @@ public class Drive extends SubsystemBase {
 
       for (int modulo = 0; modulo < modules.length; modulo++) {
         posicoes[modulo] = modules[modulo].getOdometryPositions()[amostra];
-        deltas[modulo] =
-            new SwerveModulePosition(
-                posicoes[modulo].distanceMeters - lastModulePositions[modulo].distanceMeters,
-                posicoes[modulo].angle);
+        deltas[modulo] = new SwerveModulePosition(
+            posicoes[modulo].distanceMeters - lastModulePositions[modulo].distanceMeters,
+            posicoes[modulo].angle);
       }
 
       boolean validGyroSample = gyroSamplesAvailable
@@ -585,7 +640,8 @@ public class Drive extends SubsystemBase {
         Rotation2d measured = gyroInputs.odometryYawPositions[amostra].plus(hardwareGyroOffset);
         if (gyroFallbackActive) {
           // Advance this sample using wheel deltas before aligning the returning gyro.
-          if (!rebaseOdometry) rawGyroRotation = rawGyroRotation.plus(new Rotation2d(kinematics.toTwist2d(deltas).dtheta));
+          if (!rebaseOdometry)
+            rawGyroRotation = rawGyroRotation.plus(new Rotation2d(kinematics.toTwist2d(deltas).dtheta));
           gyroRecoveryOffset = rawGyroRotation.minus(measured);
         }
         rawGyroRotation = measured.plus(gyroRecoveryOffset);
@@ -628,7 +684,9 @@ public class Drive extends SubsystemBase {
   /**
    * Drives the robot at the given robot-relative chassis speeds.
    *
-   * <p>Speeds are clamped to the configured limits, discretized to compensate for the control loop
+   * <p>
+   * Speeds are clamped to the configured limits, discretized to compensate for
+   * the control loop
    * period, converted to module states and desaturated.
    *
    * @param speeds desired robot-relative chassis speeds
@@ -639,11 +697,15 @@ public class Drive extends SubsystemBase {
 
   private boolean[] getModuleHealth() {
     boolean[] connected = new boolean[modules.length];
-    for (int i = 0; i < modules.length; i++) connected[i] = modules[i].isHealthy();
+    for (int i = 0; i < modules.length; i++)
+      connected[i] = modules[i].isHealthy();
     return connected;
   }
 
-  /** Velocity actuation with optional validated per-module additive voltage feedforward. */
+  /**
+   * Velocity actuation with optional validated per-module additive voltage
+   * feedforward.
+   */
   private void runVelocity(ChassisSpeeds speeds, DriveFeedforwards plannedFF) {
     if (isSafetyBlocked() || DriverStation.isDisabled()) {
       stopImmediately();
@@ -662,26 +724,28 @@ public class Drive extends SubsystemBase {
     // Ponto central de limitacao: vale para teleop, autonomo e qualquer futuro
     // comando que use runVelocity(). Diferente do clamp por eixo, respeita
     // o modulo do vetor para evitar exceder a velocidade na diagonal.
-    ChassisSpeedLimiter.Resultado limitadas =
-        ChassisSpeedLimiter.limitar(
-            speeds.vxMetersPerSecond,
-            speeds.vyMetersPerSecond,
-            speeds.omegaRadiansPerSecond,
-            getVelocidadeMaximaAtual(),
-            getVelocidadeAngularMaximaAtual());
+    ChassisSpeedLimiter.Resultado limitadas = ChassisSpeedLimiter.limitar(
+        speeds.vxMetersPerSecond,
+        speeds.vyMetersPerSecond,
+        speeds.omegaRadiansPerSecond,
+        getVelocidadeMaximaAtual(),
+        getVelocidadeAngularMaximaAtual());
     ChassisSpeeds velocidadesLimitadas = new ChassisSpeeds(
         limitadas.vxMetrosSegundo(),
         limitadas.vyMetrosSegundo(),
         limitadas.omegaRadSegundo());
 
-    // O PathPlanner ja gera perfil de movimento; usar rampa de seguranca independente
-    // do piloto, com margem para o feedback. Mantem teto fisico e reducao por bateria/tilt.
+    // O PathPlanner ja gera perfil de movimento; usar rampa de seguranca
+    // independente
+    // do piloto, com margem para o feedback. Mantem teto fisico e reducao por
+    // bateria/tilt.
     boolean auto = DriverStation.isAutonomousEnabled();
     TranslationSlewLimiter limiter = auto ? autoLimiter : centralLimiter;
     double omegaAnterior = auto ? lastAutoOmega : lastOmega;
     double alphaMax = auto ? Constants.Autonomo.MAX_ALPHA_RAD_S2
         : Constants.Swerve.ACELERACAO_ANGULAR_MAXIMA_RAD_S2;
-    // Rampa central no referencial do campo, para nao limitar artificialmente curvas.
+    // Rampa central no referencial do campo, para nao limitar artificialmente
+    // curvas.
     // Uma ordem explicita de zero e uma parada imediata, sem atraso da rampa.
     if (Math.abs(speeds.vxMetersPerSecond) < 1e-9 && Math.abs(speeds.vyMetersPerSecond) < 1e-9
         && Math.abs(speeds.omegaRadiansPerSecond) < 1e-9) {
@@ -713,8 +777,8 @@ public class Drive extends SubsystemBase {
       velocidadesLimitadas = ChassisSpeeds.fromFieldRelativeSpeeds(
           fieldLimited.getX(), fieldLimited.getY(), omegaLimitado, getHeading());
     }
-    ChassisSpeeds velocidadesDiscretas =
-        ChassisSpeeds.discretize(velocidadesLimitadas, Constants.Swerve.PERIODO_CONTROLE_SEGUNDOS);
+    ChassisSpeeds velocidadesDiscretas = ChassisSpeeds.discretize(velocidadesLimitadas,
+        Constants.Swerve.PERIODO_CONTROLE_SEGUNDOS);
 
     SwerveModuleState[] estadosDesejados;
     if (Math.abs(velocidadesDiscretas.vxMetersPerSecond) < 1e-9
@@ -774,13 +838,15 @@ public class Drive extends SubsystemBase {
     for (int i = 0; i < modules.length; i++) {
       double ffVolts = feedforwardVolts[i];
       // Never add motor force when the desired module speed is zero.
-      if (Math.abs(estadosDesejados[i].speedMetersPerSecond) < 1e-9) ffVolts = 0.0;
+      if (Math.abs(estadosDesejados[i].speedMetersPerSecond) < 1e-9)
+        ffVolts = 0.0;
       appliedFF[i] = modules[i].runSetpoint(estadosDesejados[i], Double.isFinite(ffVolts) ? ffVolts : 0.0);
     }
 
     if (auto) {
       Logger.recordOutput("Autonomo/DriveFFAppliedVolts", appliedFF);
-      for (int i = 0; i < 4; i++) SmartDashboard.putNumber("Autonomo/FFVolts/" + i, appliedFF[i]);
+      for (int i = 0; i < 4; i++)
+        SmartDashboard.putNumber("Autonomo/FFVolts/" + i, appliedFF[i]);
     }
     Logger.recordOutput("SwerveStates/SetpointsOptimized", estadosDesejados);
   }
@@ -799,8 +865,10 @@ public class Drive extends SubsystemBase {
 
   public void stopImmediately() {
     resetVelocityLimiters();
-    for (Module module : modules) module.stop();
-    if (DriverStation.isAutonomous()) clearAutoFeedforward();
+    for (Module module : modules)
+      module.stop();
+    if (DriverStation.isAutonomous())
+      clearAutoFeedforward();
   }
 
   public boolean isSafetyBlocked() {
@@ -809,18 +877,23 @@ public class Drive extends SubsystemBase {
 
   /** Modo de diagnostico: dispensa BACK, mas nao ignora falhas presentes. */
   public void autoRearmSafety(boolean neutral) {
-    if (DriverStation.isTeleopEnabled()) safety.autoRearm(Constants.SEGURANCA_ATIVA,
-        Timer.getFPGATimestamp(), Constants.Seguranca.TEMPO_RECUPERACAO_S, neutral);
+    if (DriverStation.isTeleopEnabled())
+      safety.autoRearm(Constants.SEGURANCA_ATIVA,
+          Timer.getFPGATimestamp(), Constants.Seguranca.TEMPO_RECUPERACAO_S, neutral);
   }
 
   public void rearmSafety(boolean neutral) {
-    if (DriverStation.isTeleopEnabled()) safety.rearm(Timer.getFPGATimestamp(),
-        Constants.Seguranca.TEMPO_RECUPERACAO_S, neutral);
+    if (DriverStation.isTeleopEnabled())
+      safety.rearm(Timer.getFPGATimestamp(),
+          Constants.Seguranca.TEMPO_RECUPERACAO_S, neutral);
   }
 
   /** Trava rodas em X; apenas enquanto o comando tem o requisito Drive. */
   public void xLock() {
-    if (isSafetyBlocked() || !DriverStation.isTeleopEnabled()) { stopImmediately(); return; }
+    if (isSafetyBlocked() || !DriverStation.isTeleopEnabled()) {
+      stopImmediately();
+      return;
+    }
     resetVelocityLimiters();
     Translation2d[] locations = getModuleTranslations();
     for (int i = 0; i < modules.length; i++) {
@@ -829,27 +902,38 @@ public class Drive extends SubsystemBase {
   }
 
   private java.util.function.BooleanSupplier sysIdDeadman = () -> false;
-  public void setSysIdDeadman(java.util.function.BooleanSupplier deadman) { sysIdDeadman = deadman; }
+
+  public void setSysIdDeadman(java.util.function.BooleanSupplier deadman) {
+    sysIdDeadman = deadman;
+  }
 
   private boolean sysIdAllowed() {
     return Constants.Seguranca.SYSID_HABILITADO && DriverStation.isTestEnabled()
         && !DriverStation.isFMSAttached() && Constants.MODO_ATUAL != Constants.Mode.REPLAY
         && sysIdDeadman.getAsBoolean() && !isSafetyBlocked() && !criticalSensorFault
         && (Constants.MODO_ATUAL != Constants.Mode.REAL || (gyroInputs.connected && !gyroFallbackActive
-            && Timer.getFPGATimestamp() - lastOdometryTimestamp <= Constants.Seguranca.WATCHDOG_ODOMETRIA_S)) && powerFactor >= 0.99 && tipFactor >= 0.99;
+            && Timer.getFPGATimestamp() - lastOdometryTimestamp <= Constants.Seguranca.WATCHDOG_ODOMETRIA_S))
+        && powerFactor >= 0.99 && tipFactor >= 0.99;
   }
 
   private void characterize(double volts) {
-    if (!sysIdAllowed()) { stopImmediately(); return; }
+    if (!sysIdAllowed()) {
+      stopImmediately();
+      return;
+    }
     boolean allAligned = java.util.Arrays.stream(modules).allMatch(Module::isAlignedForSysId);
-    for (Module module : modules) module.characterize(allAligned ? volts : 0.0);
+    for (Module module : modules)
+      module.characterize(allAligned ? volts : 0.0);
   }
 
   public Command sysId(boolean dynamic, SysIdRoutine.Direction direction) {
     SysIdRoutine routine = new SysIdRoutine(
         new SysIdRoutine.Config(Volts.of(0.5).per(Second), Volts.of(3.0), Seconds.of(5.0)),
         new SysIdRoutine.Mechanism(voltage -> characterize(voltage.in(Volts)),
-            log -> { for (int i = 0; i < modules.length; i++) modules[i].logSysId(log, "module" + i); },
+            log -> {
+              for (int i = 0; i < modules.length; i++)
+                modules[i].logSysId(log, "module" + i);
+            },
             this, "SharksSwerve"));
     Command run = dynamic ? routine.dynamic(direction) : routine.quasistatic(direction);
     Command sequence = Commands.run(() -> characterize(0.0), this).withTimeout(1.0)
@@ -858,7 +942,8 @@ public class Drive extends SubsystemBase {
         .onlyIf(this::sysIdAllowed).finallyDo(interrupted -> stopImmediately());
     // The dashboard request itself must never interrupt an autonomous command.
     return Commands.runOnce(() -> {
-      if (sysIdAllowed() && !sequence.isScheduled()) sequence.schedule();
+      if (sysIdAllowed() && !sequence.isScheduled())
+        sequence.schedule();
     }).ignoringDisable(true);
   }
 
@@ -878,8 +963,8 @@ public class Drive extends SubsystemBase {
     double velocidadeConfigurada = DriverStation.isAutonomousEnabled()
         ? Constants.Autonomo.MAX_VELOCIDADE_MPS
         : modoLentoAtivo
-        ? Constants.Swerve.VELOCIDADE_MAXIMA_MPS_LENTO
-        : Constants.Swerve.VELOCIDADE_MAXIMA_MPS_RAPIDO;
+            ? Constants.Swerve.VELOCIDADE_MAXIMA_MPS_LENTO
+            : Constants.Swerve.VELOCIDADE_MAXIMA_MPS_RAPIDO;
     return Math.min(velocidadeConfigurada, Constants.Swerve.VELOCIDADE_MAXIMA_FISICA_ESTIMADA_MPS)
         * Math.min(powerFactor, tipFactor);
   }
@@ -888,18 +973,21 @@ public class Drive extends SubsystemBase {
   public double getVelocidadeAngularMaximaAtual() {
     return (DriverStation.isAutonomousEnabled() ? Constants.Autonomo.MAX_OMEGA_RAD_S
         : modoLentoAtivo ? Constants.Swerve.VELOCIDADE_ANGULAR_MAXIMA_RAD_S_LENTO
-        : Constants.Swerve.VELOCIDADE_ANGULAR_MAXIMA_RAD_S_RAPIDO) * Math.min(powerFactor, tipFactor);
+            : Constants.Swerve.VELOCIDADE_ANGULAR_MAXIMA_RAD_S_RAPIDO)
+        * Math.min(powerFactor, tipFactor);
   }
 
   /** Aceleracao maxima do modo atual (m/s^2). */
   public double getAceleracaoMaximaAtual() {
     return (DriverStation.isAutonomousEnabled() ? Constants.Autonomo.MAX_ACELERACAO_MPS2
         : modoLentoAtivo ? Constants.Swerve.ACELERACAO_MAXIMA_MPS2_LENTO
-        : Constants.Swerve.ACELERACAO_MAXIMA_MPS2_RAPIDO) * Math.min(powerFactor, tipFactor);
+            : Constants.Swerve.ACELERACAO_MAXIMA_MPS2_RAPIDO)
+        * Math.min(powerFactor, tipFactor);
   }
 
   /**
-   * Resets the robot pose on the field (used by autonomous at the stDNJart of a path).
+   * Resets the robot pose on the field (used by autonomous at the stDNJart of a
+   * path).
    *
    * @param pose the new pose
    */
@@ -912,7 +1000,9 @@ public class Drive extends SubsystemBase {
     }
   }
 
-  /** Manual absolute pose reset from validated vision. Does not command any motor. */
+  /**
+   * Manual absolute pose reset from validated vision. Does not command any motor.
+   */
   public void relocalizeFromVision(Pose2d pose) {
     Rotation2d before = getHeading();
     setPose(pose);
@@ -926,7 +1016,10 @@ public class Drive extends SubsystemBase {
     Logger.recordOutput("Odometry/Robot", getPose());
   }
 
-  /** Independent pose source for simulated camera, never fused with vision estimates. */
+  /**
+   * Independent pose source for simulated camera, never fused with vision
+   * estimates.
+   */
   public Pose2d getSimulatedGroundTruthPose() {
     if (Constants.MODO_ATUAL != Constants.Mode.SIM) {
       throw new IllegalStateException("Pose de simulacao solicitada fora do modo SIM");
@@ -935,7 +1028,8 @@ public class Drive extends SubsystemBase {
   }
 
   /**
-   * Resets only the driver's field-relative reference, preserving the estimated field pose.
+   * Resets only the driver's field-relative reference, preserving the estimated
+   * field pose.
    * Call while the robot faces the desired joystick-forward direction.
    */
   public void zerarOrientacaO() {
@@ -944,22 +1038,26 @@ public class Drive extends SubsystemBase {
 
   /** Returns whether the robot is on the red alliance (blue when unknown). */
   private static boolean isRedAlliance() {
-    return DriverStation.getAlliance().orElse(DriverStation.Alliance.Blue)
-        == DriverStation.Alliance.Red;
+    return DriverStation.getAlliance().orElse(DriverStation.Alliance.Blue) == DriverStation.Alliance.Red;
   }
 
-  /** Marks the current heading as the driver's "forward" for field-relative control. */
+  /**
+   * Marks the current heading as the driver's "forward" for field-relative
+   * control.
+   */
   public void zeroHeading() {
+    // The module frame now points toward the Limelight, so no extra 90-degree
+    // offset.
     driverGyroOffset = getPose().getRotation().plus(isRedAlliance() ? Rotation2d.k180deg : Rotation2d.kZero);
   }
 
   /**
    * Adds a vision measurement to the pose estimator.
    *
-   * @param poseVisao pose measured by vision
-   * @param timestampSegundos capture timestamp, in seconds (FPGA time)
-   * @param desvioPadraoXMetros X standard deviation, in meters
-   * @param desvioPadraoYMetros Y standard deviation, in meters
+   * @param poseVisao            pose measured by vision
+   * @param timestampSegundos    capture timestamp, in seconds (FPGA time)
+   * @param desvioPadraoXMetros  X standard deviation, in meters
+   * @param desvioPadraoYMetros  Y standard deviation, in meters
    * @param desvioPadraoThetaRad heading standard deviation, in radians
    * @return the heading correction the measurement caused in the estimated pose
    */
@@ -1003,8 +1101,10 @@ public class Drive extends SubsystemBase {
   }
 
   /**
-   * Returns the driver-relative robot rotation, used for field-relative teleop: estimated heading
-   * minus the driver offset, flipped by 180 degrees on the red alliance so that "forward" on the
+   * Returns the driver-relative robot rotation, used for field-relative teleop:
+   * estimated heading
+   * minus the driver offset, flipped by 180 degrees on the red alliance so that
+   * "forward" on the
    * joystick always points away from the driver.
    */
   public Rotation2d getRotation() {
@@ -1012,12 +1112,13 @@ public class Drive extends SubsystemBase {
     return isRedAlliance() ? rotation.plus(Rotation2d.k180deg) : rotation;
   }
 
-  /** Do not use stale field orientation for driver translation or heading hold. */
+  /**
+   * Do not use stale field orientation for driver translation or heading hold.
+   */
   public boolean isFieldHeadingAvailable() {
     return Double.isFinite(getHeading().getRadians()) && (Constants.MODO_ATUAL != Constants.Mode.REAL ||
         (Double.isFinite(lastOdometryTimestamp) && lastOdometryTimestamp <= Timer.getFPGATimestamp() + 0.02
-            && Timer.getFPGATimestamp() - lastOdometryTimestamp
-            <= Constants.Seguranca.ODOMETRIA_TELEOP_FALLBACK_S));
+            && Timer.getFPGATimestamp() - lastOdometryTimestamp <= Constants.Seguranca.ODOMETRIA_TELEOP_FALLBACK_S));
   }
 
   /** Returns the estimated robot heading on the field. */
@@ -1036,6 +1137,14 @@ public class Drive extends SubsystemBase {
         : getChassisSpeeds().omegaRadiansPerSecond;
   }
 
+  @AutoLogOutput(key = "Odometry/RobotVisual")
+  public Pose2d getPoseVisual() {
+    return new Pose2d(
+        getPose().getTranslation(),
+        getPose().getRotation().plus(
+            Rotation2d.fromDegrees(0.0)));
+  }
+
   /** Returns the measured robot-relative chassis speeds. */
   @AutoLogOutput(key = "SwerveChassisSpeeds/Measured")
   public ChassisSpeeds getChassisSpeeds() {
@@ -1052,17 +1161,20 @@ public class Drive extends SubsystemBase {
     return estados;
   }
 
-  /** Returns the position of each module relative to the robot center (FL, FR, BL, BR). */
+  /**
+   * Returns the position of each module relative to the robot center (FL, FR, BL,
+   * BR).
+   */
   public static Translation2d[] getModuleTranslations() {
     return new Translation2d[] {
-      new Translation2d(
-          Constants.Swerve.FRONT_LEFT.LocationX, Constants.Swerve.FRONT_LEFT.LocationY),
-      new Translation2d(
-          Constants.Swerve.FRONT_RIGHT.LocationX, Constants.Swerve.FRONT_RIGHT.LocationY),
-      new Translation2d(
-          Constants.Swerve.BACK_LEFT.LocationX, Constants.Swerve.BACK_LEFT.LocationY),
-      new Translation2d(
-          Constants.Swerve.BACK_RIGHT.LocationX, Constants.Swerve.BACK_RIGHT.LocationY)
+        new Translation2d(
+            Constants.Swerve.FRONT_LEFT.LocationX, Constants.Swerve.FRONT_LEFT.LocationY),
+        new Translation2d(
+            Constants.Swerve.FRONT_RIGHT.LocationX, Constants.Swerve.FRONT_RIGHT.LocationY),
+        new Translation2d(
+            Constants.Swerve.BACK_LEFT.LocationX, Constants.Swerve.BACK_LEFT.LocationY),
+        new Translation2d(
+            Constants.Swerve.BACK_RIGHT.LocationX, Constants.Swerve.BACK_RIGHT.LocationY)
     };
   }
 }

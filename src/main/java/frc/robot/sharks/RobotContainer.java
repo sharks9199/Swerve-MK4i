@@ -87,7 +87,7 @@ public class RobotContainer {
     }
 
     /**
-     * Xbox bindings: Start resets yaw, A toggles slow mode, and the D-pad selects
+     * Xbox bindings: Start sets the Limelight-facing driver reference (without resetting field pose), A toggles slow mode, and the D-pad selects
      * L1 (down), L2 (left), L3 (right), or L4 (up) during enabled teleop.
      */
     public void configureButtons() {
