@@ -7,6 +7,8 @@ import edu.wpi.first.math.kinematics.ChassisSpeeds;
 import edu.wpi.first.wpilibj.smartdashboard.SmartDashboard;
 import edu.wpi.first.wpilibj2.command.Command;
 import frc.robot.LimelightHelpers;
+import frc.robot.TunablePID;
+import frc.robot.TunablePIDConstants;
 import frc.robot.sharks.Constants;
 import frc.robot.sharks.OffsetsConstants;
 import frc.robot.sharks.subsystems.swerve.Drive;
@@ -20,10 +22,6 @@ public class TrackGamepiece extends Command {
     private final Vision limelight;
     private final boolean finalizarAoAtingirAlvo;
     private boolean finalizado = false;
-
-    private static final double KP = 1.00;
-    private static final double KI = 0.0;
-    private static final double KD = 0.45;
 
     private static final double MAX_SPEED = 3.5; // m/s (faixa 2-3 m/s)
     private static final double MAX_OMEGA = 3.5; // rad/s
@@ -56,8 +54,8 @@ public class TrackGamepiece extends Command {
 
     private Lado ladoAtual = Lado.NENHUM;
 
-    private final PIDController pid =
-        new PIDController(KP, KI, KD);
+    private final PIDController pid = TunablePIDConstants.GAMEPIECE.novoPIDController();
+    private final TunablePID.Tracker ganhos = TunablePIDConstants.GAMEPIECE.tracker();
 
     public TrackGamepiece(Drive swerve, Vision limelight) {
         this(swerve, limelight, false);
@@ -86,6 +84,9 @@ public class TrackGamepiece extends Command {
 
     @Override
     public void execute() {
+        if (ganhos.changed()) {
+            TunablePIDConstants.GAMEPIECE.applyTo(pid);
+        }
         turnToGamepiece();
     }
 

@@ -17,7 +17,7 @@ public class ModuleIOSim implements ModuleIO {
 
   private static final double DRIVE_KP = 0.05;
   private static final double DRIVE_KD = 0.0;
-  private static final double DRIVE_KS = 0.0;
+  private double driveKS = 0.0;
   // O ganho do modelo depende da reducao real de cada modulo (V por rad/s da roda).
   private final double driveKV;
   private static final double TURN_KP = 8.0;
@@ -128,7 +128,7 @@ public class ModuleIOSim implements ModuleIO {
   @Override
   public void setDriveVelocity(double velocityRadPerSec, double feedforwardVolts) {
     driveClosedLoop = true;
-    driveFFVolts = DRIVE_KS * Math.signum(velocityRadPerSec)
+    driveFFVolts = driveKS * Math.signum(velocityRadPerSec)
         + driveKV * velocityRadPerSec + feedforwardVolts;
     driveController.setSetpoint(velocityRadPerSec);
   }
@@ -137,5 +137,16 @@ public class ModuleIOSim implements ModuleIO {
   public void setTurnPosition(Rotation2d rotation) {
     turnClosedLoop = true;
     turnController.setSetpoint(rotation.getRadians());
+  }
+
+  @Override
+  public void setDriveGains(double kP, double kI, double kD, double kS, double kV, double kA) {
+    driveController.setPID(kP, kI, kD);
+    driveKS = kS;
+  }
+
+  @Override
+  public void setTurnGains(double kP, double kI, double kD, double kS, double kV, double kA) {
+    turnController.setPID(kP, kI, kD);
   }
 }

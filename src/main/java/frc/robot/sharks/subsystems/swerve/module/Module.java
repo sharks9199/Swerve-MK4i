@@ -9,6 +9,9 @@ import edu.wpi.first.math.kinematics.SwerveModuleState;
 import edu.wpi.first.wpilibj.Alert;
 import edu.wpi.first.wpilibj.Alert.AlertType;
 
+import frc.robot.TunablePID;
+import frc.robot.TunablePIDConstants;
+import frc.robot.sharks.Constants;
 import org.littletonrobotics.junction.Logger;
 
 /**
@@ -22,6 +25,11 @@ public class Module {
   private final SwerveModuleConstants<
           TalonFXConfiguration, TalonFXConfiguration, CANcoderConfiguration>
       constants;
+
+  private final TunablePID driveGanhos;
+  private final TunablePID turnGanhos;
+  private final TunablePID.Tracker driveTracker;
+  private final TunablePID.Tracker turnTracker;
 
   private final Alert driveDisconnectedAlert;
   private final Alert turnDisconnectedAlert;
@@ -46,6 +54,12 @@ public class Module {
     this.index = index;
     this.constants = constants;
 
+    boolean sim = Constants.MODO_ATUAL == Constants.Mode.SIM;
+    driveGanhos = sim ? TunablePIDConstants.SIM_DRIVE : TunablePIDConstants.SWERVE_DRIVE;
+    turnGanhos = sim ? TunablePIDConstants.SIM_STEER : TunablePIDConstants.SWERVE_STEER;
+    driveTracker = driveGanhos.tracker();
+    turnTracker = turnGanhos.tracker();
+
     driveDisconnectedAlert =
         new Alert(
             "Disconnected drive motor on module " + Integer.toString(index) + ".",
@@ -64,6 +78,15 @@ public class Module {
 
   /** Updates and logs inputs, converts odometry samples and refreshes disconnect alerts. */
   public void periodic() {
+
+    if (driveTracker.changed()) {
+      io.setDriveGains(driveGanhos.kP(), driveGanhos.kI(), driveGanhos.kD(),
+          driveGanhos.kS(), driveGanhos.kV(), driveGanhos.kA());
+    }
+    if (turnTracker.changed()) {
+      io.setTurnGains(turnGanhos.kP(), turnGanhos.kI(), turnGanhos.kD(),
+          turnGanhos.kS(), turnGanhos.kV(), turnGanhos.kA());
+    }
 
     io.updateInputs(inputs);
     Logger.processInputs("Drive/Module" + Integer.toString(index), inputs);

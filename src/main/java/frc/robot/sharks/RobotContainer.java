@@ -1,6 +1,9 @@
 package frc.robot.sharks;
 
 import com.pathplanner.lib.auto.AutoBuilder;
+import edu.wpi.first.math.controller.PIDController;
+import frc.robot.TunablePID;
+import frc.robot.TunablePIDConstants;
 import com.pathplanner.lib.auto.NamedCommands;
 import frc.robot.sharks.commands.swerve.DriveToPose;
 import edu.wpi.first.wpilibj.DriverStation;
@@ -22,10 +25,7 @@ import frc.robot.sharks.subsystems.vision.VisionIO;
 import frc.robot.sharks.subsystems.vision.VisionIOReal;
 import frc.robot.sharks.subsystems.vision.VisionIOSim;
 
-/**
- * <p>
- * As poses de elevador e intake publicadas por {@code RobotComponents}
- */
+
 public class RobotContainer {
 
     private final Drive swerve = Drive.criarSwerve();
@@ -40,6 +40,9 @@ public class RobotContainer {
                 case REPLAY -> new VisionIO() {
                 };
             });
+
+    private final PIDController alinhamentoTagPid = TunablePIDConstants.APRILTAG_ALIGN.novoPIDController();
+    private final TunablePID.Tracker alinhamentoTagGanhos = TunablePIDConstants.APRILTAG_ALIGN.tracker();
 
     private final TrackGamepiece trackgamepiece = new TrackGamepiece(swerve, vision);
 
@@ -120,16 +123,24 @@ public class RobotContainer {
                 && !driverController.getYButton()
                 && DriverStation.isJoystickConnected(Constants.Controles.PORTA_DRIVER) && sticksNeutral())
                 .whileTrue(Commands.runEnd(() -> {
+                    if (alinhamentoTagGanhos.changed()) {
+                        TunablePIDConstants.APRILTAG_ALIGN.applyTo(alinhamentoTagPid);
+                    }
                     if (!vision.hasFreshAprilTag()) {
+                        alinhamentoTagPid.reset();
                         swerve.stop();
                         return;
                     }
+                    // calculate(medido, alvo) = kP * (alvo - medido), mesmo sinal da formula anterior.
                     double omega = edu.wpi.first.math.MathUtil.clamp(
-                            -(vision.getTx() - OffsetsConstants.Limelight.TX_ALVO_GRAUS)
-                                    * Constants.Seguranca.ALINHAMENTO_KP,
+                            alinhamentoTagPid.calculate(vision.getTx(),
+                                    OffsetsConstants.Limelight.TX_ALVO_GRAUS),
                             -Constants.Seguranca.ALINHAMENTO_MAX_RAD_S, Constants.Seguranca.ALINHAMENTO_MAX_RAD_S);
                     swerve.runVelocity(new edu.wpi.first.math.kinematics.ChassisSpeeds(0.0, 0.0, omega));
-                }, swerve::stop, swerve, vision).withTimeout(3.0));
+                }, () -> {
+                    alinhamentoTagPid.reset();
+                    swerve.stop();
+                }, swerve, vision).withTimeout(3.0));
 
         // No SIM, o Right Bumper continua reservado ao elevador visual.
         new Trigger(() -> DriverStation.isTeleopEnabled()

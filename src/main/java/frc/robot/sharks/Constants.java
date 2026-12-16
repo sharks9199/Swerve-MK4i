@@ -159,7 +159,7 @@ public final class Constants {
     /** Robot control loop period, in seconds. */
     public static final double PERIODO_CONTROLE_SEGUNDOS = 0.02;
 
-    private static final Slot0Configs GANHOS_DIRECAO =
+    public static final Slot0Configs GANHOS_DIRECAO =
         new Slot0Configs()
             .withKP(25.0)
             .withKI(0.0)
@@ -169,7 +169,7 @@ public final class Constants {
             .withKA(0.0)
             .withStaticFeedforwardSign(StaticFeedforwardSignValue.UseClosedLoopSign);
 
-    private static final Slot0Configs GANHOS_TRACAO =
+    public static final Slot0Configs GANHOS_TRACAO =
 
         // SensorToMechanismRatio = 6.75: a unidade de velocidade e rotacao da roda/s.
         // Estimativa inicial (0.12 * 6.75); validar e substituir pelo resultado do SysId.

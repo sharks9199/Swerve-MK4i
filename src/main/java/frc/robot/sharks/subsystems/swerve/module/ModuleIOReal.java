@@ -3,6 +3,7 @@ package frc.robot.sharks.subsystems.swerve.module;
 import com.ctre.phoenix6.BaseStatusSignal;
 import com.ctre.phoenix6.StatusSignal;
 import com.ctre.phoenix6.configs.CANcoderConfiguration;
+import com.ctre.phoenix6.configs.Slot0Configs;
 import com.ctre.phoenix6.configs.TalonFXConfiguration;
 import com.ctre.phoenix6.controls.PositionTorqueCurrentFOC;
 import com.ctre.phoenix6.controls.PositionVoltage;
@@ -100,7 +101,7 @@ public class ModuleIOReal implements ModuleIO {
 
     driveConfig = constants.DriveMotorInitialConfigs;
     driveConfig.MotorOutput.NeutralMode = NeutralModeValue.Brake;
-    driveConfig.Slot0 = constants.DriveMotorGains;
+    driveConfig.Slot0 = copiarSlot0(constants.DriveMotorGains);
     driveConfig.Feedback.SensorToMechanismRatio = constants.DriveMotorGearRatio;
     driveConfig.TorqueCurrent.PeakForwardTorqueCurrent = constants.SlipCurrent;
     driveConfig.TorqueCurrent.PeakReverseTorqueCurrent = -constants.SlipCurrent;
@@ -121,7 +122,7 @@ public class ModuleIOReal implements ModuleIO {
     turnConfig.CurrentLimits.SupplyCurrentLimit = Constants.Swerve.LIMITE_ALIMENTACAO_DIRECAO_A;
     turnConfig.CurrentLimits.SupplyCurrentLimitEnable = true;
     turnConfig.MotorOutput.NeutralMode = NeutralModeValue.Brake;
-    turnConfig.Slot0 = constants.SteerMotorGains;
+    turnConfig.Slot0 = copiarSlot0(constants.SteerMotorGains);
     turnConfig.Feedback.FeedbackRemoteSensorID = constants.EncoderId;
     turnConfig.Feedback.FeedbackSensorSource =
         switch (constants.FeedbackSource) {
@@ -312,5 +313,47 @@ public class ModuleIOReal implements ModuleIO {
   @Override
   public void setTurnPosition(Rotation2d rotation) {
     turnTalon.setControl(positionVoltageRequest.withPosition(rotation.getRotations()).withSlot(0));
+  }
+
+  /** Copia os ganhos para nao alterar o objeto compartilhado de {@code Constants}. */
+  private static Slot0Configs copiarSlot0(Slot0Configs origem) {
+    return new Slot0Configs()
+        .withKP(origem.kP)
+        .withKI(origem.kI)
+        .withKD(origem.kD)
+        .withKS(origem.kS)
+        .withKV(origem.kV)
+        .withKA(origem.kA)
+        .withKG(origem.kG)
+        .withStaticFeedforwardSign(origem.StaticFeedforwardSign)
+        .withGravityType(origem.GravityType);
+  }
+
+  private static void aplicarGanhos(
+      Slot0Configs slot, double kP, double kI, double kD, double kS, double kV, double kA) {
+    slot.kP = kP;
+    slot.kI = kI;
+    slot.kD = kD;
+    slot.kS = kS;
+    slot.kV = kV;
+    slot.kA = kA;
+  }
+
+  /** Atualiza o Slot0 de tracao ao vivo (TunablePID). A copia local tambem vale na recuperacao. */
+  @Override
+  public void setDriveGains(
+      double kP, double kI, double kD, double kS, double kV, double kA) {
+    aplicarGanhos(driveConfig.Slot0, kP, kI, kD, kS, kV, kA);
+    tryUntilOk("Drive gains " + constants.DriveMotorId, 1,
+        () -> driveTalon.getConfigurator().apply(driveConfig.Slot0, 0.02));
+  }
+
+  /** Atualiza o Slot0 de direcao ao vivo (TunablePID). */
+  @Override
+  public void setTurnGains(
+      double kP, double kI, double kD, double kS, double kV, double kA) {
+    aplicarGanhos(turnConfig.Slot0, kP, kI, kD, kS, kV, kA);
+    tryUntilOk("Steer gains " + constants.SteerMotorId, 1,
+        () -> turnTalon.getConfigurator().apply(turnConfig.Slot0, 0.02));
   }
 }

@@ -53,4 +53,12 @@ public interface ModuleIO {
 
   /** Runs the turn motor in closed-loop position control. */
   public default void setTurnPosition(Rotation2d rotation) {}
+
+  /** Atualiza ao vivo os ganhos do controle de velocidade da tracao (TunablePID). */
+  public default void setDriveGains(
+      double kP, double kI, double kD, double kS, double kV, double kA) {}
+
+  /** Atualiza ao vivo os ganhos do controle de posicao da direcao (TunablePID). */
+  public default void setTurnGains(
+      double kP, double kI, double kD, double kS, double kV, double kA) {}
 }

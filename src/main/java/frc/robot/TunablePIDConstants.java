@@ -1,119 +1,53 @@
 package frc.robot;
 
-import edu.wpi.first.wpilibj.smartdashboard.SmartDashboard;
+import com.ctre.phoenix6.configs.Slot0Configs;
+import frc.robot.sharks.Constants;
+
 
 public final class TunablePIDConstants {
 
-    // ==================== SWERVE ====================
+  /**
+   * Trava de competicao: com {@code false} nenhum valor e lido da rede e os ganhos compilados
+   * permanecem fixos. Deixe {@code true} durante ajustes e mude para {@code false} no evento.
+   */
+  public static final boolean TUNING_HABILITADO = true;
 
-    /** Controle interno dos motores de tração e direção. */
-    public static final class SwervePID {
-        public static final double kP = 0.0;
-        public static final double kI = 0.0;
-        public static final double kD = 0.0;
-    }
+  // ==================== SWERVE ====================
 
-    /** Controle de movimento do chassi. */
-    public static final class SwerveControlPID {
-        public static final double kP = 0.0;
-        public static final double kI = 0.0;
-        public static final double kD = 0.0;
-    }
+  /** Velocidade da roda (Phoenix Slot0 do motor de tracao). Unidade: volts por rotacao/s da roda. */
+  public static final TunablePID SWERVE_DRIVE = deSlot("Swerve/Drive", Constants.Swerve.GANHOS_TRACAO);
 
-    /** Controle de translação X/Y. */
-    public static final class TranslationPID {
-        public static final double kP = 0.0;
-        public static final double kI = 0.0;
-        public static final double kD = 0.0;
-    }
+  /** Posicao de direcao (Phoenix Slot0 do motor de direcao). */
+  public static final TunablePID SWERVE_STEER = deSlot("Swerve/Steer", Constants.Swerve.GANHOS_DIRECAO);
 
-    /** Controle de rotação do robô. */
-    public static final class RotationPID {
-        public static final double kP = 0.0;
-        public static final double kI = 0.0;
-        public static final double kD = 0.0;
-    }
+  /** PID de velocidade dos modulos simulados (o kV do modelo e calculado a partir do motor). */
+  public static final TunablePID SIM_DRIVE = new TunablePID("Sim/Drive", 0.05, 0.0, 0.0);
 
-    // ==================== SUBSYSTEMS ====================
+  /** PID de posicao de direcao dos modulos simulados. */
+  public static final TunablePID SIM_STEER = new TunablePID("Sim/Steer", 8.0, 0.0, 0.0);
 
-    public static final class ElevatorPID {
-        public static final double kP = 0.0;
-        public static final double kI = 0.0;
-        public static final double kD = 0.0;
-    }
+  // ==================== VISAO ====================
 
-    public static final class IntakePID {
-        public static final double kP = 0.0;
-        public static final double kI = 0.0;
-        public static final double kD = 0.0;
-    }
+  /** Giro para seguir a gamepiece (entrada: tx em graus, saida: rad/s). */
+  public static final TunablePID GAMEPIECE = new TunablePID("Vision/Gamepiece", 1.00, 0.0, 0.45);
 
-    public static final class ArmPID {
-        public static final double kP = 0.0;
-        public static final double kI = 0.0;
-        public static final double kD = 0.0;
-    }
+  /** Alinhamento angular com AprilTag (entrada: tx em graus, saida: rad/s). */
+  public static final TunablePID APRILTAG_ALIGN =
+      new TunablePID("Vision/AprilTagAlign", Constants.Seguranca.ALINHAMENTO_KP, 0.0, 0.0);
 
-    public static final class WristPID {
-        public static final double kP = 0.0;
-        public static final double kI = 0.0;
-        public static final double kD = 0.0;
-    }
+  // ==================== SUBSISTEMAS (reservados) ====================
 
-    public static final class FeederPID {
-        public static final double kP = 0.0;
-        public static final double kI = 0.0;
-        public static final double kD = 0.0;
-    }
+  public static final TunablePID ELEVATOR = new TunablePID("Elevator", 0, 0, 0, 0, 0, 0, 0);
+  public static final TunablePID INTAKE = new TunablePID("Intake", 0, 0, 0, 0, 0, 0, 0);
+  public static final TunablePID ARM = new TunablePID("Arm", 0, 0, 0, 0, 0, 0, 0);
+  public static final TunablePID WRIST = new TunablePID("Wrist", 0, 0, 0, 0, 0, 0, 0);
+  public static final TunablePID FEEDER = new TunablePID("Feeder", 0, 0, 0, 0, 0, 0, 0);
+  public static final TunablePID SHOOTER = new TunablePID("Shooter", 0, 0, 0, 0, 0, 0, 0);
+  public static final TunablePID CLIMBER = new TunablePID("Climber", 0, 0, 0, 0, 0, 0, 0);
 
-    public static final class ShooterPID {
-        public static final double kP = 0.0;
-        public static final double kI = 0.0;
-        public static final double kD = 0.0;
-    }
+  private static TunablePID deSlot(String nome, Slot0Configs s) {
+    return new TunablePID(nome, s.kP, s.kI, s.kD, s.kS, s.kV, s.kA, s.kG);
+  }
 
-    public static final class ClimberPID {
-        public static final double kP = 0.0;
-        public static final double kI = 0.0;
-        public static final double kD = 0.0;
-    }
-
-    // ==================== AUTONOMOUS ====================
-
-    public static final class AutoPID {
-        public static final double kP = 0.0;
-        public static final double kI = 0.0;
-        public static final double kD = 0.0;
-    }
-
-    // ==================== VISION ====================
-
-    public static final class VisionPID {
-        public static final double kP = 0.0;
-        public static final double kI = 0.0;
-        public static final double kD = 0.0;
-    }
-
-    public static final class AprilTagPID {
-        public static final double kP = 0.0;
-        public static final double kI = 0.0;
-        public static final double kD = 0.0;
-    }
-
-    public static final class GamepiecePID {
-        public static final double kP = 0.0;
-        public static final double kI = 0.0;
-        public static final double kD = 0.0;
-    }
-
-    public static final class AutoAlignPID {
-        public static final double kP = 0.0;
-        public static final double kI = 0.0;
-        public static final double kD = 0.0;
-    }
-
-    private TunablePIDConstants() {
-        SmartDashboard.putNumber("TunablePID/SwervePID", 0);
-    }
-
+  private TunablePIDConstants() {}
 }
